@@ -1,0 +1,84 @@
+# SuperSFTP
+
+A file transfer client for Windows, written from scratch in C# on .NET 11 and WinUI 3, with the features and the
+two-panel layout of [WinSCP](https://winscp.net). It is not made or endorsed by the WinSCP project.
+
+![Main window](docs/main-light.png)
+
+- **Protocols:** SFTP, SCP, FTP, FTPS, WebDAV and S3
+- **Transfers:** resume, background queue, speed limit, presets, file masks, text mode, automatic reconnect
+- **Synchronization:** both ways or mirror, with a preview; keep a remote directory up to date; compare directories
+- **Editing:** internal editor or any other, with upload on save
+- **Sites:** folders, workspaces, bookmarks, import from WinSCP, PuTTY, FileZilla and OpenSSH
+- **Automation:** WinSCP's script language and command line, XML logs, generated scripts and C# code, a library for .NET and COM
+- **Keys:** make and convert SSH keys, install them on a server, SSH certificates, agents, Kerberos
+- **Languages:** English, German, French and Spanish
+- **Security:** host key and certificate checks, stored passwords encrypted for your Windows account or with a master password, encrypted remote files in WinSCP's format
+
+[docs/parity.md](docs/parity.md) compares it with WinSCP feature by feature, including what is missing.
+
+## Build and run
+
+You need Windows 10 1809 or later and the .NET 11 SDK. Visual Studio is optional.
+
+```powershell
+dotnet run --project src/SuperSFTP
+```
+
+To build a setup program and a portable archive, which bring everything they need, into `artifacts`:
+
+```powershell
+./package.ps1 -Architecture x64,arm64
+```
+
+- **Setup** installs for the current user, without administrator rights. `/silent` asks nothing, `/folder=<folder>` chooses the place.
+  The files are not signed, so Windows warns about them.
+- **Portable** keeps its settings in the `Settings` folder beside the program. Delete that folder to use `%APPDATA%\SuperSFTP`.
+
+`SuperSFTP.exe` is the program with windows and `SuperSFTP.Console.exe` the one for scripts:
+
+```powershell
+SuperSFTP.Console.exe /command "open sftp://user@example.com/" "put C:\site\* /var/www/" "exit"
+```
+
+`SuperSFTP.Console.exe /help` lists the switches, and `help` inside the console the commands.
+
+Settings are in `%APPDATA%\SuperSFTP`. `/ini=<folder>` uses another folder and `/ini=nul` none.
+
+## Tests
+
+```powershell
+./run-tests.ps1 -Servers
+```
+
+`-Servers` starts disposable SSH, FTP, WebDAV and S3 servers in Docker, on loopback addresses only. Without them the
+integration tests are skipped. Stop them with `docker compose -f tests/server/compose.yaml down`.
+
+`tests/kerberos/run.sh` checks the Kerberos login in a container with its own Kerberos server.
+
+## Languages
+
+A language is one file in `src/SuperSFTP/Translations`, such as `de.json`: `$name` holds its name, and every English text its
+translation. Texts without one stay English. Users can put a file into a `Translations` folder in their settings folder, too.
+
+## Releases
+
+Set `Version` in `Directory.Build.props`, and `UpdateFeed` to the address of the newest release in the form of GitHub's
+`releases/latest`. Without an address the program does not look for updates.
+
+## Code
+
+| Folder | Content |
+| --- | --- |
+| `src/SuperSFTP.Core` | Protocols, transfers, synchronization, scripting and settings. No user interface. |
+| `src/SuperSFTP` | The WinUI 3 program |
+| `src/SuperSFTP.Console` | The console program |
+| `src/SuperSFTP.Automation` | The library for .NET programs, and the COM server for scripts |
+| `src/SuperSFTP.Setup` | The setup file: unpacks the program, which then installs itself |
+| `tests` | Unit and integration tests, and the test servers |
+
+## License
+
+GNU General Public License, version 3 or later; see [LICENSE](LICENSE). The behavior, script language, settings names
+and file formats follow WinSCP, copyright Martin Prikryl, which has the same license.
+SSH.NET, FluentFTP, the AWS SDK, the Windows App SDK and the Community Toolkit come from NuGet under their own licenses.
