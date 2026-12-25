@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);xUnit1051;CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup><PackageReference Include="xunit.v3" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\SuperSFTP.Core\SuperSFTP.Core.csproj" /><ProjectReference Include="..\..\src\SuperSFTP.Automation\SuperSFTP.Automation.csproj" Aliases="automation" /></ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+# Disposable local servers for the integration tests. Loopback only; the credentials are test values.
+name: supersftp-test
+services:
+  servers:
+    build: .
+    ports:
+      - "127.0.0.1:2222:22"
+      - "127.0.0.1:2121:21"
+      - "127.0.0.1:8088:80"
+      - "127.0.0.1:30000-30019:30000-30019"
+  s3:
+    build:
+      context: .
+      dockerfile: s3.Dockerfile
+    ports:
+      - "127.0.0.1:9100:9000"
