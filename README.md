@@ -63,9 +63,10 @@ translation. Texts without one stay English. Users can put a file into a `Transl
 
 ## Releases
 
-On GitHub, open **Actions**, **Release**, **Run workflow** and enter a version such as `0.2.0`. Pushing a tag such as `v0.2.0`
-does the same. The workflow in `.github/workflows/release.yml` builds the setup programs and portable archives for x64 and
-ARM64 and publishes them with their checksums.
+Every push to `main` makes a release on GitHub: the workflow in `.github/workflows/release.yml` builds the setup programs and
+portable archives for x64 and ARM64 and publishes them with their checksums. The last number of the version goes up by one
+each time. For a bigger step, such as `0.2.0`, raise `Version` in `Directory.Build.props`. A commit message with `[skip ci]`
+makes no release.
 
 The program looks for updates at the address `UpdateFeed` in `Directory.Build.props`. A copy published elsewhere needs its own
 address there, or none, which switches the check off.

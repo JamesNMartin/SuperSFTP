@@ -1,16 +1,16 @@
 # Builds the setup programs and portable archives for x64 and ARM64 and publishes them as a release.
-# Start it on the Actions page with a version number, or push a tag such as v0.2.0.
+# Every push to main makes one. It can also be started on the Actions page, with a version number or without.
 name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
-        description: Version, such as 0.2.0
-        required: true
+        description: Version, such as 0.2.0. Empty takes the next one.
+        required: false
         type: string
-  push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: write # creates the release and its tag
@@ -32,18 +32,28 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the version
+      - name: Choose the version
         id: version
         env:
-          WANTED: ${{ inputs.version || github.ref_name }}
+          WANTED: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           # The program's update check compares three numbers and nothing else.
-          if ($env:WANTED -notmatch '^v?(\d{1,5}\.\d{1,5}\.\d{1,5})$') { throw "'$env:WANTED' is not a version such as 0.2.0." }
-          $version = $Matches[1]
-          $existing = gh release list --repo $env:GITHUB_REPOSITORY --limit 1000 --json tagName --jq '.[].tagName'
-          if ($LASTEXITCODE) { throw 'The releases could not be listed.' }
-          if ($existing -contains "v$version") { throw "Release v$version exists already." }
+          $form = '^v?(\d{1,5}\.\d{1,5}\.\d{1,5})$'
+          $tags = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate --jq '.[].ref'
+          if ($LASTEXITCODE) { throw 'The tags could not be listed.' }
+          $used = @(@($tags) -replace '^refs/tags/' -match $form | ForEach-Object { [version]$_.TrimStart('v') } | Sort-Object)
+          if ($env:WANTED) {
+            if ($env:WANTED -notmatch $form) { throw "'$env:WANTED' is not a version such as 0.2.0." }
+            $version = [version]$Matches[1]
+            if ($used -contains $version) { throw "Version $version exists already." }
+          }
+          else {
+            # The version in Directory.Build.props, or the one after the newest release when that is as high.
+            $version = [version]([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
+            if ($used -and $used[-1] -ge $version) { $version = [version]::new($used[-1].Major, $used[-1].Minor, $used[-1].Build + 1) }
+          }
+          "Version $version"
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - uses: actions/setup-dotnet@v6
