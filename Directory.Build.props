@@ -3,9 +3,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- For builds on a developer's computer. A release gets its number from the workflow. -->
     <Version>0.1.0</Version>
-    <!-- Address of the newest release in the form of GitHub's "releases/latest", such as https://api.github.com/repos/OWNER/NAME/releases/latest. Empty switches the update check off. -->
-    <UpdateFeed></UpdateFeed>
+    <!-- Address of the newest release in the form of GitHub's "releases/latest". Empty switches the update check off. -->
+    <UpdateFeed>https://api.github.com/repos/JamesNMartin/SuperSFTP/releases/latest</UpdateFeed>
     <Product>SuperSFTP</Product>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

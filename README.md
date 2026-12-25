@@ -63,8 +63,12 @@ translation. Texts without one stay English. Users can put a file into a `Transl
 
 ## Releases
 
-Set `Version` in `Directory.Build.props`, and `UpdateFeed` to the address of the newest release in the form of GitHub's
-`releases/latest`. Without an address the program does not look for updates.
+On GitHub, open **Actions**, **Release**, **Run workflow** and enter a version such as `0.2.0`. Pushing a tag such as `v0.2.0`
+does the same. The workflow in `.github/workflows/release.yml` builds the setup programs and portable archives for x64 and
+ARM64 and publishes them with their checksums.
+
+The program looks for updates at the address `UpdateFeed` in `Directory.Build.props`. A copy published elsewhere needs its own
+address there, or none, which switches the check off.
 
 ## Code
 

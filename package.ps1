@@ -1,13 +1,14 @@
 # Builds what people download, into artifacts/: a setup program and a portable archive. Both bring .NET and the Windows App SDK along.
-param([ValidateSet('x64', 'arm64')][string[]]$Architecture = @('x64'))
+# Without a version it takes the one in Directory.Build.props.
+param([ValidateSet('x64', 'arm64')][string[]]$Architecture = @('x64'), [string]$Version)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $out = Join-Path $root 'artifacts'
-$version = ([xml](Get-Content "$root/Directory.Build.props")).Project.PropertyGroup.Version
+if (-not $Version) { $Version = ([xml](Get-Content "$root/Directory.Build.props")).Project.PropertyGroup.Version }
 New-Item -ItemType Directory -Force $out | Out-Null
 
 function Publish([string]$Project, [string]$Folder, [string[]]$More) {
-    dotnet publish "$root/src/$Project" -c Release -r $rid -o $Folder -v q -nologo -p:DebugType=none @More
+    dotnet publish "$root/src/$Project" -c Release -r $rid -o $Folder -v q -nologo -p:DebugType=none "-p:Version=$Version" @More
     if ($LASTEXITCODE) { throw "Publishing $Project failed." }
 }
 

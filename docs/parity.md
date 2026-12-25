@@ -34,7 +34,7 @@ Works = implemented. The integration tests run the engine against real servers; 
 | Names `WinSCP.*` for COM and the .NET namespace | Names of its own, so both programs can be installed side by side. Scripts need the names changed. |
 | `/rawconfig` lasts for one run | In the window, the values are saved on exit. In the console they are not. |
 | Console window for commands | Runs one command at a time; programs that need a terminal, such as `top`, do not work. "Open Terminal" starts a real one. |
-| Update check asks winscp.net | Asks the address in `UpdateFeed` (`Directory.Build.props`). It is empty, so the check is off until there is a place for releases. |
+| Update check asks winscp.net | Asks GitHub for the newest release of SuperSFTP. The address is `UpdateFeed` in `Directory.Build.props`. |
 | Dozens of languages | Four. Script and console output is always English. |
 
 ## Missing
