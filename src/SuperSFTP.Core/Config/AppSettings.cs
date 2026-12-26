@@ -6,6 +6,8 @@ public enum DoubleClickAction { Open, Copy, Edit }
 public enum SizeFormat { Bytes, Kilobytes, Short }
 public enum QueueVisibility { Show, HideWhenEmpty, Hide }
 public enum AppTheme { System, Light, Dark }
+/// <summary>What the windows are made of, behind their content.</summary>
+public enum WindowMaterial { Mica, MicaAlt, Acrylic }
 
 public sealed class CustomCommand
 {
@@ -113,6 +115,7 @@ public sealed class AppSettings
     public string Language { get; set; } = "";
     public bool ExplorerInterface { get; set; }
     public AppTheme Theme { get; set; } = AppTheme.System;
+    public WindowMaterial Material { get; set; } = WindowMaterial.Mica;
     public SizeFormat SizeFormat { get; set; } = SizeFormat.Kilobytes;
     public bool ShowHiddenFiles { get; set; } = true;
     public bool NaturalSort { get; set; } = true;

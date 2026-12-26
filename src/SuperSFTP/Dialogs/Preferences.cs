@@ -44,6 +44,8 @@ public sealed partial class PreferencesWindow : DialogWindow
             .Choice("Language:", [("", L.T("Same as Windows")), .. L.Available(App.Config.Directory)], () => s.Language, v => s.Language = v)
                 .Note("Another language is used from the next start on.")
                 .Radio("Theme", [(AppTheme.System, "Use system setting"), (AppTheme.Light, "Light"), (AppTheme.Dark, "Dark")], () => s.Theme, v => s.Theme = v)
+            .Radio("Window background", [(WindowMaterial.Mica, "Mica"), (WindowMaterial.MicaAlt, "Mica Alt"), (WindowMaterial.Acrylic, "Acrylic")], () => s.Material, v => s.Material = v)
+                .Note("Mica takes on the colors of your wallpaper, Mica Alt more strongly. Acrylic lets what is behind the window shine through. If transparency effects are off in Windows, all three are a plain color.")
             .Toggle("Show the full path in the window title", () => s.FullPathInTitle, v => s.FullPathInTitle = v)
             .Toggle("Show tabs", () => s.ShowTabs, v => s.ShowTabs = v)
             .Toggle("New tabs are remote by default", () => s.NewTabIsRemote, v => s.NewTabIsRemote = v)

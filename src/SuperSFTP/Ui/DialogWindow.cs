@@ -396,10 +396,30 @@ public static class Theme
     public static ElementTheme Current => App.Config.Settings.Theme switch { Core.Config.AppTheme.Light => ElementTheme.Light, Core.Config.AppTheme.Dark => ElementTheme.Dark, _ => ElementTheme.Default };
     public static bool IsDark => Current == ElementTheme.Dark || (Current == ElementTheme.Default && System.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background).R < 128);
 
-    /// <summary>Mica behind the content and a title bar in the same material.</summary>
+    /// <summary>Windows itself falls back to a plain color where it has no such material or transparency is switched off.</summary>
+    private static void SetMaterial(Window window)
+    {
+        var wanted = App.Config.Settings.Material;
+        var current = window.SystemBackdrop switch
+        {
+            DesktopAcrylicBackdrop => Core.Config.WindowMaterial.Acrylic,
+            MicaBackdrop { Kind: Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt } => Core.Config.WindowMaterial.MicaAlt,
+            MicaBackdrop => Core.Config.WindowMaterial.Mica,
+            _ => (Core.Config.WindowMaterial?)null,
+        };
+        if (current == wanted) return; // a new one would flicker
+        window.SystemBackdrop = wanted switch
+        {
+            Core.Config.WindowMaterial.Acrylic => new DesktopAcrylicBackdrop(),
+            Core.Config.WindowMaterial.MicaAlt => new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt },
+            _ => new MicaBackdrop(),
+        };
+    }
+
+    /// <summary>The chosen material behind the content and a title bar in the same one.</summary>
     public static TitleBar Dress(Window window, string title)
     {
-        window.SystemBackdrop = new MicaBackdrop();
+        SetMaterial(window);
         window.ExtendsContentIntoTitleBar = true;
         return new TitleBar { Title = title, IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri(IconPath)) } };
     }
@@ -409,6 +429,7 @@ public static class Theme
     public static void Apply(Window window)
     {
         if (window.Content is FrameworkElement root) root.RequestedTheme = Current;
+        SetMaterial(window);
         window.AppWindow.SetIcon(IconPath);
         window.AppWindow.TitleBar.PreferredTheme = Current switch { ElementTheme.Dark => TitleBarTheme.Dark, ElementTheme.Light => TitleBarTheme.Light, _ => TitleBarTheme.UseDefaultAppMode };
         // The title bar control colours its buttons for the theme of the application, which cannot change while it runs.
