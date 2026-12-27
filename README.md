@@ -1,7 +1,7 @@
 # SuperSFTP
 
-A file transfer client for Windows, written from scratch in C# on .NET 11 and WinUI 3, with the features and the
-two-panel layout of [WinSCP](https://winscp.net). It is not made or endorsed by the WinSCP project.
+A file transfer client for Windows, based on [WinSCP](https://winscp.net) and rewritten in C# on .NET 11 and WinUI 3, with its
+features and two-panel layout. It is not made or endorsed by the WinSCP project.
 
 ![Main window](docs/main-light.png)
 
@@ -84,6 +84,12 @@ address there, or none, which switches the check off.
 
 ## License
 
-GNU General Public License, version 3 or later; see [LICENSE](LICENSE). The behavior, script language, settings names
-and file formats follow WinSCP, copyright Martin Prikryl, which has the same license.
-SSH.NET, FluentFTP, the AWS SDK, the Windows App SDK and the Community Toolkit come from NuGet under their own licenses.
+GNU General Public License, version 3 or later; see [LICENSE](LICENSE).
+
+SuperSFTP is based on WinSCP, Copyright (c) 2000-2026 Martin Prikryl, which has the same license. It is a modified version:
+since December 2026, WinSCP's settings, file masks, session addresses, encryption and scripting have been rewritten in C# after
+its [source code](https://github.com/winscp/winscp), and the windows have been made anew. WinSCP's icons are not used, since
+they are not under that license.
+
+SSH.NET, FluentFTP, the AWS SDK, .NET, the Windows App SDK and others come under their own licenses. The downloads have them in
+`THIRD-PARTY-NOTICES.txt`, which `package.ps1` puts together. The folder `licenses` holds those that the NuGet packages leave out.

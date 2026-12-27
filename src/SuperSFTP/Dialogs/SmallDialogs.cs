@@ -673,7 +673,7 @@ public sealed partial class AboutDialog : DialogWindow
         Body = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
-            Text = L.F($"SuperSFTP {version}\n\nA file manager for SFTP, SCP, FTP, WebDAV and S3, written in .NET {Environment.Version.Major} and WinUI 3. Its behaviour, file formats and scripting language follow WinSCP by Martin Přikryl (winscp.net). This is an independent rewrite and is not affiliated with or supported by the WinSCP project.\n\nLicensed under the GNU General Public License, version 3 or later. It comes with absolutely no warranty.\n\nUses SSH.NET, FluentFTP, the AWS SDK for .NET, and the Windows App SDK."),
+            Text = L.F($"SuperSFTP {version}\n\nA file manager for SFTP, SCP, FTP, WebDAV and S3, written in .NET {Environment.Version.Major} and WinUI 3. It is based on WinSCP, Copyright © 2000-2026 Martin Přikryl (winscp.net), and has been rewritten and changed since December 2026. It is not affiliated with or supported by the WinSCP project.\n\nLicensed under the GNU General Public License, version 3 or later. It comes with absolutely no warranty.\n\nUses SSH.NET, FluentFTP, the AWS SDK for .NET, the Windows App SDK and others. Their licenses are in THIRD-PARTY-NOTICES.txt in the program folder."),
         };
         AddButton("OK", () => Finish(true), isDefault: true);
     }
