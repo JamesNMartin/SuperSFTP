@@ -47,7 +47,6 @@ public sealed partial class TerminalPanel : UserControl
         _empty.Children.Add(_emptyText);
         _empty.Children.Add(open);
         _screens.Children.Add(_empty);
-        _screens.SetBrush("LayerFillColorDefaultBrush");
 
         _frame.SetBrush("CardBackgroundFillColorDefaultBrush").SetBrush("CardStrokeColorDefaultBrush", border: true);
         _frame.RowDefinitions.Add(new() { Height = GridLength.Auto });

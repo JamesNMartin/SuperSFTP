@@ -30,11 +30,16 @@ use panel::ISwapChainPanelNative;
 const DARK: [u32; 16] = [0x3b3b3b, 0xf14c4c, 0x23d18b, 0xe5c07b, 0x3b8eea, 0xd670d6, 0x29b8db, 0xcccccc, 0x767676, 0xff6b6b, 0x4ee6a0, 0xf5e07a, 0x6cb6ff, 0xe58ae5, 0x5fd7f0, 0xffffff];
 const LIGHT: [u32; 16] = [0x000000, 0xc42b1c, 0x0f7b0f, 0x8a6100, 0x0451a5, 0xa000a0, 0x0f6f80, 0x5d5d5d, 0x767676, 0xd13438, 0x128a12, 0x9d6f00, 0x0f6cbd, 0xb4009e, 0x038387, 0x3b3b3b];
 
-pub struct Theme { pub dark: bool, pub accent: u32 }
+pub struct Theme {
+    pub dark: bool,
+    pub accent: u32,
+    /// Alpha, red, green and blue of the ground, through which the material of the window shows.
+    pub ground: u32,
+}
 
 impl Theme {
     pub fn text(&self) -> u32 { if self.dark { 0xf2f2f2 } else { 0x1a1a1a } }
-    /// About what lies behind the text; the panel itself is transparent.
+    /// About what lies behind the text, with the material of the window.
     pub fn back(&self) -> u32 { if self.dark { 0x202020 } else { 0xf9f9f9 } }
     fn color(&self, c: Color, default: u32) -> u32 {
         match c {
@@ -193,7 +198,7 @@ impl Renderer {
             let panel = IUnknown::from_raw_borrowed(&panel).ok_or_else(windows_core::Error::empty)?.cast()?;
             Ok(Renderer {
                 d2d: D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?, dwrite: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?, panel: Some(panel),
-                surface: None, font: None, family: String::new(), points: 14.0, size: (0, 0), scale: 1.0, theme: Theme { dark: true, accent: 0x0078d4 },
+                surface: None, font: None, family: String::new(), points: 14.0, size: (0, 0), scale: 1.0, theme: Theme { dark: true, accent: 0x0078d4, ground: 0 },
             })
         }
     }
@@ -283,7 +288,7 @@ impl Renderer {
             let (s, font) = (self.surface.as_ref().unwrap(), self.font.as_mut().unwrap());
             let mut painter = Painter { d2d: &self.d2d, context: &s.context, brush: &s.brush, dwrite: &self.dwrite, font, theme: &self.theme };
             s.context.BeginDraw();
-            s.context.Clear(Some(&rgba(0, 0.0)));
+            s.context.Clear(Some(&rgba(self.theme.ground, (self.theme.ground >> 24) as f32 / 255.0)));
             for y in 0..term.rows { painter.row(term, y, focused); }
             s.context.EndDraw(None, None)?;
             s.chain.Present(0, DXGI_PRESENT(0)).ok()

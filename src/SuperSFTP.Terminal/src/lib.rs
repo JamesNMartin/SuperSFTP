@@ -78,6 +78,9 @@ pub unsafe extern "C" fn term_detach(t: &Terminal) { guard((), || lock(&t.render
 pub unsafe extern "C" fn term_font(t: &Terminal, family: *const u8, len: usize, size: f32) { guard((), || lock(&t.renderer).set_font(&unsafe { string(family, len) }, size)) }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn term_ground(t: &Terminal, color: u32) { guard((), || lock(&t.renderer).theme.ground = color) }
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn term_theme(t: &Terminal, dark: u32, accent: u32) {
     guard((), || {
         let mut r = lock(&t.renderer);

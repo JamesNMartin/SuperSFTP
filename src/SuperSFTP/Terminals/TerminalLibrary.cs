@@ -33,6 +33,7 @@ internal static unsafe partial class TerminalLibrary
     [LibraryImport(Name)] public static partial void term_detach(TerminalHandle terminal);
     [LibraryImport(Name)] public static partial void term_font(TerminalHandle terminal, byte[] family, nuint length, float size);
     [LibraryImport(Name)] public static partial void term_theme(TerminalHandle terminal, uint dark, uint accent);
+    [LibraryImport(Name)] public static partial void term_ground(TerminalHandle terminal, uint color);
     [LibraryImport(Name)] public static partial uint term_resize(TerminalHandle terminal, uint width, uint height, float scale);
     [LibraryImport(Name)] public static partial void term_feed(TerminalHandle terminal, byte[] data, nuint length);
     [LibraryImport(Name)] public static partial nuint term_output(TerminalHandle terminal, byte* to, nuint room);

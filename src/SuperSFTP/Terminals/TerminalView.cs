@@ -86,6 +86,7 @@ public sealed partial class TerminalView : UserControl
         _screen.SizeChanged += (_, _) => Fit();
         _screen.CompositionScaleChanged += (_, _) => Fit();
         ActualThemeChanged += (_, _) => ReadTheme();
+        Loaded += (_, _) => ReadGround();
         _settle.Tick += (_, _) => { _settle.Stop(); var (c, r) = _size; Post(s => s.Resize(c, r)); };
         _scroll.Scroll += (_, e) => { TerminalLibrary.term_scroll_to(_terminal, (uint)Math.Max(0, Math.Round(e.NewValue))); Invalidate(); };
 
@@ -122,6 +123,27 @@ public sealed partial class TerminalView : UserControl
         if (_closed) return;
         var accent = (Windows.UI.Color)Application.Current.Resources["SystemAccentColor"];
         TerminalLibrary.term_theme(_terminal, Theme.IsDark ? 1u : 0, (uint)(accent.R << 16 | accent.G << 8 | accent.B));
+        Invalidate();
+        DispatcherQueue.TryEnqueue(ReadGround); // the elements around this one may get their new colors later
+    }
+
+    /// <summary>
+    /// A SwapChainPanel shows the material of the window directly, without what lies between the two. So the terminal paints
+    /// that itself: the fills of everything around it, as one color.
+    /// </summary>
+    private void ReadGround()
+    {
+        if (_closed) return;
+        var (a, r, g, b) = (0.0, 0.0, 0.0, 0.0); // the colors are multiplied by the opacity
+        for (DependencyObject? e = this; e != null; e = VisualTreeHelper.GetParent(e))
+        {
+            var brush = e switch { Panel p => p.Background, Border o => o.Background, _ => null };
+            if (brush is not SolidColorBrush fill) continue;
+            var share = (1 - a) * fill.Color.A / 255.0 * fill.Opacity;
+            (a, r, g, b) = (a + share, r + share * fill.Color.R, g + share * fill.Color.G, b + share * fill.Color.B);
+        }
+        static uint Whole(double v) => (uint)Math.Clamp(Math.Round(v), 0, 255);
+        TerminalLibrary.term_ground(_terminal, a == 0 ? 0 : Whole(a * 255) << 24 | Whole(r / a) << 16 | Whole(g / a) << 8 | Whole(b / a));
         Invalidate();
     }
 
@@ -187,7 +209,7 @@ public sealed partial class TerminalView : UserControl
     public void Show(bool visible)
     {
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible) Invalidate();
+        if (visible) { ReadGround(); Invalidate(); }
     }
 
     // ---- Shell ----
