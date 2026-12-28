@@ -85,6 +85,7 @@ public sealed partial class MainWindow
         Activate(ActivePanel);
         UpdateTitle();
         ActivePanel.FocusList();
+        _terminals.Follow();
     }
 
     private void CycleTab(int step) { if (Tabs.Count > 1 && Current != null) _ = SwitchAsync(Tabs[(Tabs.IndexOf(Current) + step + Tabs.Count) % Tabs.Count]); }
@@ -124,6 +125,7 @@ public sealed partial class MainWindow
         _switching = true;
         _tabs.TabItems.Remove(_tabs.TabItems.OfType<TabViewItem>().First(i => i.Tag == tab));
         _switching = false;
+        _terminals.CloseFor(tab);
         if (tab.Session != null)
         {
             _connectedAt.Remove(tab.Session);
@@ -185,6 +187,16 @@ public sealed partial class MainWindow
             var log = string.Join('\n', session.Log.Lines.TakeLast(40));
             if ((await Messages.AskAsync(this, "Connection failed", error.Message, ["Reconnect", "Close"], Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error, details: log)).Button != 0) return false;
         }
+    }
+
+    /// <summary>For a terminal, which can outlive the connection of its session.</summary>
+    public async Task<bool> EnsureConnectedAsync(Session session)
+    {
+        if (session.IsConnected) return true;
+        var connected = await ConnectAsync(session);
+        UpdateTitle();
+        Tools.Update();
+        return connected;
     }
 
     private async Task ReconnectAsync(Session session) { if (!session.IsConnected) await ConnectAsync(session); UpdateTitle(); }

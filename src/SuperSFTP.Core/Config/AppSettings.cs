@@ -197,7 +197,16 @@ public sealed class AppSettings
         new() { Name = "Grep...", Command = "grep \"!?&Search for pattern:?!\" !&", ShowResults = true },
         new() { Name = "Print", Command = "notepad.exe /p \"!\"", Local = true },
     ];
+    /// <summary>The program of "Open in PuTTY/Terminal".</summary>
     public string TerminalPath { get; set; } = "";
+    /// <summary>Empty for the font that comes with Windows Terminal.</summary>
+    public string TerminalFont { get; set; } = "";
+    public double TerminalFontSize { get; set; } = 14;
+    /// <summary>Lines that can be scrolled back to.</summary>
+    public int TerminalHistory { get; set; } = 10_000;
+    public double TerminalHeight { get; set; } = 280;
+    /// <summary>The command line of terminals on this computer; empty for PowerShell.</summary>
+    public string LocalShell { get; set; } = "";
     public string TemporaryDirectory { get; set; } = "";
     public bool CleanupTemporaryFiles { get; set; } = true;
 

@@ -1,6 +1,6 @@
 # SuperSFTP
 
-A file transfer client for Windows, based on [WinSCP](https://winscp.net) and rewritten in C# on .NET 11 and WinUI 3, with its
+A file transfer client for Windows, based on [WinSCP](https://winscp.net) and rewritten in C# on .NET 11 and WinUI 3, with a terminal in Rust and WinSCP's
 features and two-panel layout. It is not made or endorsed by the WinSCP project.
 
 ![Main window](docs/main-light.png)
@@ -10,6 +10,8 @@ features and two-panel layout. It is not made or endorsed by the WinSCP project.
 - **Synchronization:** both ways or mirror, with a preview; keep a remote directory up to date; compare directories
 - **Editing:** internal editor or any other, with upload on save
 - **Sites:** folders, workspaces, bookmarks, import from WinSCP, PuTTY, FileZilla and OpenSSH
+- **Terminal:** a real one below the panels, on the server or on this computer, drawn on the graphics card, with Nerd Font symbols
+  and true color for prompts such as Oh My Zsh, Oh My Posh and Starship
 - **Automation:** WinSCP's script language and command line, XML logs, generated scripts and C# code, a library for .NET and COM
 - **Keys:** make and convert SSH keys, install them on a server, SSH certificates, agents, Kerberos
 - **Languages:** English, German, French and Spanish
@@ -19,13 +21,15 @@ features and two-panel layout. It is not made or endorsed by the WinSCP project.
 
 ## Build and run
 
-You need Windows 10 1809 or later and the .NET 11 SDK. Visual Studio is optional.
+You need Windows 10 1809 or later, the .NET 11 SDK, [Rust](https://rustup.rs) 1.88 or later and the C++ build tools of Visual
+Studio, which Rust uses for linking.
 
 ```powershell
 dotnet run --project src/SuperSFTP
 ```
 
-To build a setup program and a portable archive, which bring everything they need, into `artifacts`:
+To build a setup program and a portable archive, which bring everything they need, into `artifacts` (for ARM64, Rust needs
+`rustup target add aarch64-pc-windows-msvc` first):
 
 ```powershell
 ./package.ps1 -Architecture x64,arm64
@@ -77,6 +81,7 @@ address there, or none, which switches the check off.
 | --- | --- |
 | `src/SuperSFTP.Core` | Protocols, transfers, synchronization, scripting and settings. No user interface. |
 | `src/SuperSFTP` | The WinUI 3 program |
+| `src/SuperSFTP.Terminal` | The terminal, a library in Rust: control sequences, drawing with Direct2D, and shells on this computer |
 | `src/SuperSFTP.Console` | The console program |
 | `src/SuperSFTP.Automation` | The library for .NET programs, and the COM server for scripts |
 | `src/SuperSFTP.Setup` | The setup file: unpacks the program, which then installs itself |
@@ -91,5 +96,5 @@ since December 2026, WinSCP's settings, file masks, session addresses, encryptio
 its [source code](https://github.com/winscp/winscp), and the windows have been made anew. WinSCP's icons are not used, since
 they are not under that license.
 
-SSH.NET, FluentFTP, the AWS SDK, .NET, the Windows App SDK and others come under their own licenses. The downloads have them in
-`THIRD-PARTY-NOTICES.txt`, which `package.ps1` puts together. The folder `licenses` holds those that the NuGet packages leave out.
+SSH.NET, FluentFTP, the AWS SDK, .NET, the Windows App SDK, the symbols of Nerd Fonts and others come under their own licenses. The downloads have them in
+`THIRD-PARTY-NOTICES.txt` and `RUST-NOTICES.html`, which `package.ps1` puts together. The folder `licenses` holds those of the font, and those that the NuGet packages leave out.

@@ -109,7 +109,7 @@ public sealed partial class FindWindow : DialogWindow
     private bool _closed;
 }
 
-/// <summary>Runs single commands on the server. For an interactive shell there is "Open in PuTTY/Terminal".</summary>
+/// <summary>Runs single commands on the server, also where there is no shell, such as over FTP. The terminal has a panel of its own.</summary>
 public sealed partial class ConsoleWindow : DialogWindow
 {
     public ConsoleWindow(MainWindow owner, Session session, string directory, string? first = null) : base(owner, L.F($"Console – {session.Data.DisplayName}"))

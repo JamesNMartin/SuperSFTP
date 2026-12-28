@@ -182,6 +182,26 @@ If the connection is lost, the editor keeps your text. Save again after connecti
 
 With **Options, One Panel (Explorer Interface)** the window has only the panel of the server.
 
+# Terminal | terminal | E7F8
+
+**Ctrl+Shift+T** shows and hides the terminal below the panels. It is a real one: programs such as `top`, `vim` and `less` work in it.
+
+- For SFTP and SCP sessions the shell runs on the server and starts in the directory of the panel. Other sessions and local tabs get PowerShell on this computer.
+- **+** opens another one. The button beside it opens one on this computer, whatever the session is.
+- The folder button takes the shell to the directory that the panel shows. It types a `cd` command, so use it at the prompt.
+- When you switch to another session, its own terminal comes to the front. Closing a session closes its terminals.
+- Select text with the mouse; a double click takes a word, a triple click a line. **Ctrl+C** copies the selection, and interrupts the program when nothing is selected. **Ctrl+V** pastes.
+- Some programs use the mouse themselves. Hold **Shift** to select text anyway.
+- **Ctrl+click** opens a web address.
+
+While the terminal has the keyboard, all keys go to the shell, except Ctrl+Tab and the ones that show, hide and open terminals.
+
+Prompts such as Oh My Zsh, Oh My Posh and Starship work, with all their colors. The symbols of Nerd Fonts come with SuperSFTP, so you need not install a font, also for a shell on a server. If you prefer the look of a particular Nerd Font, choose it in Preferences, **Terminal**.
+
+Preferences, **Terminal** has the font, the number of lines to scroll back, and the shell of this computer, such as `cmd.exe` or `wsl.exe`.
+
+The server has to allow a shell. Accounts that are only for file transfer have none. **Commands, Run Single Commands…** runs commands without a terminal, also over FTP. **Commands, Open in PuTTY/Terminal** starts another program.
+
 # File masks | masks | E71C
 
 Many settings take a mask that says which files are meant.

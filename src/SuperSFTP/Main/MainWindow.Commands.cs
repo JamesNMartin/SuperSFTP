@@ -113,7 +113,13 @@ public sealed partial class MainWindow
         Add("Synchronize", "Synchronize…", "\uE117", "Ctrl+S", _ => SynchronizeAsync(), _ => Current != null && Ready(Right));
         Add("SynchronizeBrowsing", "Synchronize Browsing", "\uE8D4", "Ctrl+Alt+B", _ => Do(() => Current!.SynchronizeBrowsing = !Current.SynchronizeBrowsing), _ => Current != null && !OnePanel, _ => Current?.SynchronizeBrowsing == true);
         Add("FindFiles", "Find Files…", "\uE721", "Alt+F7", p => Do(() => new FindWindow(this, p).Open()), Ready);
-        Add("Terminal", "Open Terminal", "\uE756", "Ctrl+Shift+T", _ => Do(() => new ConsoleWindow(this, Current!.Session!, Right.Path).Open()), _ => Can(Capability.Commands));
+        Add("Terminal", "Terminal", "\uE756", "Ctrl+`, Ctrl+Shift+T", _ => Do(() => { if (_terminals.IsOpen) _terminals.Hide(); else _terminals.Show(); }), null, _ => _terminals.IsOpen, "A shell on the server of the session, or on this computer");
+        Add("TerminalNew", "New Terminal", "\uE710", "Ctrl+Shift+`", _ => Do(() => _terminals.New()));
+        Add("TerminalLocal", "New Terminal on This Computer", "\uE7F8", "", _ => Do(() => _terminals.New(local: true)));
+        Add("TerminalFolder", "Go to the Panel's Directory", "\uE8DA", "", _ => Do(_terminals.GoToFolder), _ => _terminals.Selected != null, hint: "Types a cd command into the terminal");
+        Add("TerminalClear", "Clear Terminal", "\uE894", "", _ => Do(() => _terminals.Selected!.Clear()), _ => _terminals.Selected != null);
+        Add("TerminalClose", "Close Terminal", "\uE711", "", _ => Do(() => _terminals.Close(_terminals.Selected!)), _ => _terminals.Selected != null);
+        Add("Console", "Run Single Commands…", "\uE768", "", _ => Do(() => new ConsoleWindow(this, Current!.Session!, Right.Path).Open()), _ => Can(Capability.Commands));
         Add("Putty", "Open in PuTTY/Terminal", "\uE7F8", "Ctrl+P", _ => Do(() => Launch.Terminal(Current!.Session!.Data, Right.Path)), _ => Current?.Session?.Data.IsSsh == true);
         Add("ClearCaches", "Clear Caches", "\uE894", "", async p => { Current?.Session?.ClearCache(); await Right.RefreshAsync(); }, Remote);
         Add("Restore", "Open SuperSFTP", "\uE8A7", "", _ => Do(Restore));
@@ -224,7 +230,9 @@ public sealed partial class MainWindow
         var queue = Sub(commands, "Queue", null, "QueueProcess", "QueueGoTo", "-", "QueueAnswer", "QueueError", "-", "QueueExecute", "QueuePause", "QueueResume", "QueueCancel", "QueueSpeed", "-", "QueueUp", "QueueDown");
         Sub(queue.Items, "All", null, "QueuePauseAll", "QueueResumeAll", "QueueCancelAll", "QueueClean");
         commands.Add(CustomCommandMenu("Static Custom Commands", false, null));
-        Fill(commands, null, "-", "Terminal", "Putty", "-", "ClearCaches", "-", "Quit");
+        Fill(commands, null, "-");
+        Sub(commands, "Terminal", null, "Terminal", "-", "TerminalNew", "TerminalLocal", "-", "TerminalFolder", "TerminalClear", "TerminalClose");
+        Fill(commands, null, "Console", "Putty", "-", "ClearCaches", "-", "Quit");
 
         var tabs = Top("Tabs").Items;
         Fill(tabs, null, "NewRemoteTab", "NewLocalTab", "NewTabRemote", "-", "CloseTab", "DuplicateTab", "RenameTab");
@@ -241,7 +249,7 @@ public sealed partial class MainWindow
         var options = Top("Options").Items;
         Sub(options, "Toolbars", null, "BarCommands", "BarSessions", "BarPreferences", "BarSort", "BarTransfer", "BarCustom", "HotKeys");
         foreach (var (text, panel) in new[] { ("Left Panel", Left), (OnePanel ? "Panel" : "Right Panel", Right) }) if (panel == Right || !OnePanel) Sub(options, text, panel, "PanelHistory", "PanelNavigation", "PanelFile", "PanelSelection", "-", "Tree", "PanelStatusBar");
-        Fill(options, null, "ExplorerInterface", "SwapPanels", "ShowTabs", "CommandLine", "StatusBar");
+        Fill(options, null, "ExplorerInterface", "SwapPanels", "ShowTabs", "Terminal", "CommandLine", "StatusBar");
         Sub(options, "Queue", null, "QueueShow", "QueueHideWhenEmpty", "QueueHide", "-", "QueueIdle", "QueueDisconnect", "QueueSleep", "QueueShutDown", "-", "QueuePreferences");
         Fill(options, null, "-", "Preferences");
 

@@ -13,12 +13,12 @@ function Publish([string]$Project, [string]$Folder, [string[]]$More) {
 }
 
 # The licenses of everything that ships with the program. They come from the packages themselves; the folder licenses has those
-# that a package leaves out. A package without any stops the build.
+# that a package leaves out. A package without any stops the build. The libraries of Rust can be had under the MIT license.
 function Write-Notices([string]$File) {
     $texts = [ordered]@{}
-    function Add-Text([string]$Name, [string]$Folder) {
+    function Add-Text([string]$Name, [string]$Folder, [string]$Pattern = '^(license|notice|third-?party-?notices)(\.(txt|md))?$') {
         $own = "$root/licenses/$($Name -replace '^AWSSDK\..*', 'AWSSDK').txt"
-        $files = @(if (Test-Path $own) { Get-Item $own } else { Get-ChildItem $Folder -File | Where-Object Name -match '^(license|notice|third-?party-?notices)(\.(txt|md))?$' | Sort-Object Name })
+        $files = @(if (Test-Path $own) { Get-Item $own } else { Get-ChildItem $Folder -File | Where-Object Name -match $Pattern | Sort-Object Name })
         if (-not $files) { throw "$Name has no license text. Add one as licenses/$Name.txt." }
         $text = ($files | ForEach-Object { (Get-Content $_ -Raw).Trim() }) -join "`n`n"
         if (-not $texts.Contains($text)) { $texts[$text] = @() }
@@ -36,7 +36,18 @@ function Write-Notices([string]$File) {
             Add-Text $pack.name (Join-Path $cache "$($pack.name)/$(($pack.version -split '[\[,]')[1])".ToLowerInvariant())
         }
     }
-    $parts = @("SuperSFTP is licensed under the GNU General Public License, version 3 or later; see LICENSE.txt.`nIt is based on WinSCP, Copyright (c) 2000-2026 Martin Prikryl, https://winscp.net, which has the same license.`n`nIt comes with the following software of others, each under its own license.")
+    $manifest = "$root/src/SuperSFTP.Terminal/Cargo.toml"
+    $target = if ($rid -eq 'win-arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+    $crates = (cargo metadata --format-version 1 --locked --filter-platform $target --manifest-path $manifest | ConvertFrom-Json).packages
+    # Without the ones that only take part in the build.
+    $shipped = cargo tree --locked -e 'normal,no-proc-macro' --prefix none --format '{p}' --target $target --manifest-path $manifest
+    if ($LASTEXITCODE) { throw 'The libraries of the terminal could not be listed.' }
+    foreach ($crate in $shipped | ForEach-Object { ($_ -split ' ')[0..1] -join ' ' } | Sort-Object -Unique | Where-Object { $_ -notlike 'supersftp-terminal *' }) {
+        $name, $number = $crate -split ' v'
+        Add-Text $name (Split-Path ($crates | Where-Object { $_.name -eq $name -and $_.version -eq $number }).manifest_path) '^license-mit(\.txt)?$'
+    }
+    Add-Text 'Symbols Nerd Font' $root # the text is in the folder licenses
+    $parts = @("SuperSFTP is licensed under the GNU General Public License, version 3 or later; see LICENSE.txt.`nIt is based on WinSCP, Copyright (c) 2000-2026 Martin Prikryl, https://winscp.net, which has the same license.`n`nIt comes with the following software of others, each under its own license.`nThe notices for the standard library of Rust are in RUST-NOTICES.html.")
     foreach ($t in $texts.GetEnumerator()) { $parts += ('=' * 80) + "`n" + (($t.Value | Sort-Object) -join "`n") + "`n" + ('=' * 80) + "`n`n" + $t.Key }
     Set-Content $File ($parts -join "`n`n`n")
 }
@@ -52,6 +63,7 @@ foreach ($a in $Architecture) {
     Publish 'SuperSFTP.Automation' $program @('--self-contained')
     Copy-Item "$root/LICENSE" "$program/LICENSE.txt"
     Write-Notices "$program/THIRD-PARTY-NOTICES.txt"
+    Copy-Item "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$program/RUST-NOTICES.html"
 
     $payload = Join-Path $work 'program.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($program, $payload, 'Optimal', $false)

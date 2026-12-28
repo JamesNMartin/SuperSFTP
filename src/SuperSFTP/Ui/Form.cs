@@ -168,6 +168,29 @@ public sealed class Form(bool cards = false)
     }
     public Form Choice<T>(string label, IReadOnlyList<(T Value, string Text)> options, Func<T> get, Action<T> set) where T : notnull => Choice(label, options, get, set, out _);
 
+    /// <summary>A text with suggestions, which may take a moment to collect. An empty text shows as <paramref name="none"/>.</summary>
+    public Form Suggest(string label, Func<IReadOnlyList<string>> options, Func<string> get, Action<string> set, string none)
+    {
+        none = L.T(none);
+        var start = get() is { Length: > 0 } value ? value : none;
+        var editor = Line(label, new ComboBox { IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch });
+        if (cards) editor.Width = 280;
+        // A text without an item does not survive until the box appears.
+        foreach (var o in new[] { none, start }.Distinct()) editor.Items.Add(o);
+        editor.SelectedItem = start;
+        editor.TextSubmitted += (_, _) => Raise();
+        editor.SelectionChanged += (_, _) => Raise();
+        _commit.Add(() => set(editor.Text.Trim() is var text && text == none ? "" : text));
+        _ = FillAsync();
+        return this;
+
+        async Task FillAsync()
+        {
+            try { foreach (var o in await Task.Run(options)) if (!editor.Items.Contains(o)) editor.Items.Add(o); }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { } // the text can still be typed
+        }
+    }
+
     public Form Radio<T>(string title, IReadOnlyList<(T Value, string Text)> options, Func<T> get, Action<T> set, out RadioButtons box) where T : notnull
     {
         var editor = box = new RadioButtons();

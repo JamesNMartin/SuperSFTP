@@ -29,6 +29,8 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The terminal takes the symbols of prompts from it. -->
+    <Content Include="Assets\SymbolsNerdFontMono-Regular.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Translations\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Help\help.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -43,6 +45,31 @@
     <ItemGroup>
       <ContentWithTargetPath Include="..\SuperSFTP.Console\bin\$(Configuration)\net11.0-windows\$(RuntimeIdentifier)\SuperSFTP.Console.dll" TargetPath="SuperSFTP.Console.dll"
                              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+  <!-- The terminal is a library in Rust. Cargo looks for what has changed by itself, but starting it takes time. -->
+  <PropertyGroup>
+    <TerminalFolder>$(MSBuildThisFileDirectory)..\SuperSFTP.Terminal\</TerminalFolder>
+    <TerminalTarget Condition="'$(Platform)' == 'ARM64'">aarch64-pc-windows-msvc</TerminalTarget>
+    <TerminalTarget Condition="'$(Platform)' != 'ARM64'">x86_64-pc-windows-msvc</TerminalTarget>
+    <TerminalLibrary>$(TerminalFolder)target\$(TerminalTarget)\release\supersftp_terminal.dll</TerminalLibrary>
+    <!-- Visual Studio may have been started before Rust was installed. -->
+    <Cargo Condition="'$(Cargo)' == '' and Exists('$(USERPROFILE)\.cargo\bin\cargo.exe')">$(USERPROFILE)\.cargo\bin\cargo.exe</Cargo>
+    <Cargo Condition="'$(Cargo)' == ''">cargo</Cargo>
+  </PropertyGroup>
+  <ItemGroup>
+    <TerminalSource Include="$(TerminalFolder)src\**\*.rs;$(TerminalFolder)Cargo.toml;$(TerminalFolder)Cargo.lock;$(TerminalFolder).cargo\config.toml" />
+    <UpToDateCheckInput Include="@(TerminalSource)" />
+  </ItemGroup>
+  <Target Name="BuildTerminal" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(TerminalSource)" Outputs="$(TerminalLibrary)">
+    <Exec Command="&quot;$(Cargo)&quot; build --release --locked --target $(TerminalTarget)" WorkingDirectory="$(TerminalFolder)" ContinueOnError="true" StandardErrorImportance="normal"><Output TaskParameter="ExitCode" PropertyName="TerminalExitCode" /></Exec>
+    <Error Condition="'$(TerminalExitCode)' != '0'" Text="The terminal, a library in Rust, could not be built. It needs Rust from https://rustup.rs and its target for this platform: rustup target add $(TerminalTarget). On a normal PC, choose the platform x64." />
+    <!-- Cargo leaves the file as it is when nothing in it has changed. -->
+    <Touch Files="$(TerminalLibrary)" />
+  </Target>
+  <Target Name="IncludeTerminal" AfterTargets="AssignTargetPaths" DependsOnTargets="BuildTerminal">
+    <ItemGroup>
+      <ContentWithTargetPath Include="$(TerminalLibrary)" TargetPath="supersftp_terminal.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
   <!-- Publishing leaves out the compiled markup and resources of the program itself, without which it does not start. -->

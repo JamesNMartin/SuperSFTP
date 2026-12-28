@@ -21,7 +21,7 @@ public sealed partial class PreferencesWindow : DialogWindow
         pages.Turned += name => HelpTopic = name switch
         {
             "Panels" => "panels", "File colors" => "masks", "Editors" => "editing", "Transfer" or "Presets" or "Background" or "Endurance" => "transfers",
-            "Custom commands" => "commands", "Logging" or "Network" => "problems", "Integration" => "automation", "Security" => "security", _ => "start",
+            "Custom commands" => "commands", "Terminal" => "terminal", "Logging" or "Network" => "problems", "Integration" => "automation", "Security" => "security", _ => "start",
         };
 
         pages.Add("Environment", "\uE713", f => f
@@ -148,6 +148,14 @@ public sealed partial class PreferencesWindow : DialogWindow
         pages.Add("Applications", "\uE71D", f => f
             .PathBox("Terminal client:", () => s.TerminalPath, v => s.TerminalPath = v, this, false, ".exe")
             .Note("Empty uses PuTTY when it is installed, and the OpenSSH client of Windows otherwise. Passwords are never passed to it."));
+
+        pages.Add("Terminal", "\uE7F8", f => f
+            .Suggest("Terminal font:", Terminals.TerminalLibrary.Fonts, () => s.TerminalFont, v => s.TerminalFont = v.Trim(), "Default")
+            .Note("The symbols that prompts such as Oh My Posh, Oh My Zsh and Starship use work with every font.")
+            .Number("Terminal font size:", () => s.TerminalFontSize, v => s.TerminalFontSize = v, 6, 72)
+            .Number("Lines to scroll back:", () => s.TerminalHistory, v => s.TerminalHistory = (int)v, 0, 200_000)
+            .Text("Shell on this computer:", () => s.LocalShell, v => s.LocalShell = v.Trim(), out _, "PowerShell")
+            .Note("Terminals that are already open keep their shell and their number of lines."));
 
         pages.Add("Logging", "\uE7C3", f => f
             .Toggle("Log sessions to a file", () => s.LogToFile, v => s.LogToFile = v, out var on)

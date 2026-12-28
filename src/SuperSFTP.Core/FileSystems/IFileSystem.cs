@@ -74,6 +74,8 @@ public interface IFileSystem : IAsyncDisposable
     Task UploadAsync(Stream source, string path, long offset, long length, CancellationToken ct = default);
 
     Task<CommandResult> ExecuteAsync(string command, string? workingDirectory, CancellationToken ct = default);
+    /// <summary>Starts a shell that stays, in a folder or else where the server puts it.</summary>
+    Task<IShell> OpenShellAsync(string? directory, int columns, int rows, CancellationToken ct = default) => throw new FileSystemException("There is no terminal here.");
     Task<string> ChecksumAsync(string path, string algorithm, CancellationToken ct = default);
     Task<SpaceInfo?> GetSpaceAsync(string path, CancellationToken ct = default);
     Task KeepAliveAsync(CancellationToken ct = default);
@@ -109,6 +111,7 @@ public abstract class RemoteFileSystem : IFileSystem
     public virtual Task CreateLinkAsync(string linkPath, string target, bool symbolic, CancellationToken ct = default) => throw Unsupported("Creating links");
     public virtual Task SetAttributesAsync(string path, AttributeChange change, CancellationToken ct = default) => throw Unsupported("Changing file attributes");
     public virtual Task<CommandResult> ExecuteAsync(string command, string? workingDirectory, CancellationToken ct = default) => throw Unsupported("Executing commands");
+    public virtual Task<IShell> OpenShellAsync(string? directory, int columns, int rows, CancellationToken ct = default) => throw Unsupported("Opening a terminal");
     public virtual Task<string> ChecksumAsync(string path, string algorithm, CancellationToken ct = default) => throw Unsupported("Calculating checksums");
     public virtual Task<SpaceInfo?> GetSpaceAsync(string path, CancellationToken ct = default) => Task.FromResult<SpaceInfo?>(null);
     public virtual Task KeepAliveAsync(CancellationToken ct = default) => Task.CompletedTask;

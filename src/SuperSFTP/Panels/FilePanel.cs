@@ -818,7 +818,7 @@ public sealed partial class FilePanel : UserControl
     }
 }
 
-/// <summary>An invisible handle that reports horizontal dragging and shows the resize cursor.</summary>
+/// <summary>An invisible handle that reports dragging in one direction and shows the resize cursor.</summary>
 public sealed partial class SizeGrip : Grid
 {
     public event Action? DragStarted;
@@ -827,15 +827,16 @@ public sealed partial class SizeGrip : Grid
     public event Action? DragCompleted;
     private double? _last;
 
-    public SizeGrip()
+    public SizeGrip(bool vertical = false)
     {
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
-        PointerPressed += (_, e) => { if (!CapturePointer(e.Pointer)) return; e.Handled = true; _last = e.GetCurrentPoint(null).Position.X; DragStarted?.Invoke(); };
+        ProtectedCursor = InputSystemCursor.Create(vertical ? InputSystemCursorShape.SizeNorthSouth : InputSystemCursorShape.SizeWestEast);
+        double At(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { var p = e.GetCurrentPoint(null).Position; return vertical ? p.Y : p.X; }
+        PointerPressed += (_, e) => { if (!CapturePointer(e.Pointer)) return; e.Handled = true; _last = At(e); DragStarted?.Invoke(); };
         PointerMoved += (_, e) =>
         {
             if (_last is not { } last) return;
-            var x = e.GetCurrentPoint(null).Position.X;
+            var x = At(e);
             _last = x;
             e.Handled = true;
             if (x != last) DragDelta?.Invoke(x - last);

@@ -50,11 +50,12 @@ internal sealed class ConnectionRelay : IAsyncDisposable
     private async Task ForwardAsync(TcpClient client)
     {
         using var _ = client;
+        client.NoDelay = true; // or single keys in a terminal wait for the answer to the one before
         try
         {
             if (_direct)
             {
-                using var server = new TcpClient();
+                using var server = new TcpClient { NoDelay = true };
                 await server.ConnectAsync(_host, _port, _stop.Token).ConfigureAwait(false);
                 await PumpAsync(client.GetStream(), server.GetStream(), server.GetStream()).ConfigureAwait(false);
                 return;
@@ -67,7 +68,7 @@ internal sealed class ConnectionRelay : IAsyncDisposable
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
                 return;
             }
-            using var proxy = new TcpClient();
+            using var proxy = new TcpClient { NoDelay = true };
             await proxy.ConnectAsync(_data.ProxyHost, _data.ProxyPort, _stop.Token).ConfigureAwait(false);
             var command = Expand(_data.ProxyTelnetCommand).Replace("\\n", "\n").Replace("\\r", "\r");
             await proxy.GetStream().WriteAsync(Encoding.UTF8.GetBytes(command), _stop.Token).ConfigureAwait(false);

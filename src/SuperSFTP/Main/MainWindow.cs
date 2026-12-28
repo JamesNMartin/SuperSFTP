@@ -10,6 +10,7 @@ using SuperSFTP.Core.FileSystems;
 using SuperSFTP.Core.Transfer;
 using SuperSFTP.Dialogs;
 using SuperSFTP.Panels;
+using SuperSFTP.Terminals;
 using SuperSFTP.Ui;
 using Windows.Graphics;
 using Windows.System;
@@ -29,6 +30,7 @@ public sealed partial class MainWindow : Window
     private readonly Grid _panels = new() { Margin = new Thickness(8) };
     private readonly SizeGrip _splitter = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly QueueView _queueView;
+    private readonly TerminalPanel _terminals;
     private readonly Grid _commandLine = new() { Margin = new Thickness(16, 0, 8, 8), ColumnSpacing = 8 };
     private readonly AutoSuggestBox _commandBox = new();
     private readonly TextBlock _commandPrompt = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -66,6 +68,7 @@ public sealed partial class MainWindow : Window
         Right = new FilePanel(this, false);
         ActivePanel = Left;
         _queueView = new QueueView(this);
+        _terminals = new TerminalPanel(this);
         Tools.Start();
         _toolbarHost = new Border { Child = _toolbar, Padding = new Thickness(8, 0, 8, 4) };
         BuildLayout();
@@ -124,6 +127,8 @@ public sealed partial class MainWindow : Window
         _panels.Children.Add(Right);
         Put(_content, _panels, star);
         Put(_content, _queueView, GridLength.Auto);
+        Put(_content, _terminals, GridLength.Auto);
+        _content.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (_terminals.IsOpen) _terminals.FitHeight(); });
 
         _commandLine.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _commandLine.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -154,6 +159,8 @@ public sealed partial class MainWindow : Window
         Left.Navigated += OnNavigated;
         Right.Navigated += OnNavigated;
     }
+
+    public double PanelsHeight => _panels.ActualHeight;
 
     private void Split(double left)
     {
@@ -204,6 +211,7 @@ public sealed partial class MainWindow : Window
         Right.ReadSettings();
         ArrangePanels();
         _queueView.ApplyVisibility();
+        _terminals.ReadSettings();
         Tools.Update();
     }
 
@@ -328,7 +336,7 @@ public sealed partial class MainWindow : Window
         }
         Queue.Expire();
         _queueView.Refresh();
-        if (Settings.RefreshRemotePanelSeconds > 0 && !IsBusy && !IsTyping && Current?.Session is { IsConnected: true } && ++_sinceRefresh >= Settings.RefreshRemotePanelSeconds) { _sinceRefresh = 0; _ = Right.RefreshAsync(quiet: true); }
+        if (Settings.RefreshRemotePanelSeconds > 0 && !IsBusy && (!IsTyping || _terminals.HasKeyboard) && Current?.Session is { IsConnected: true } && ++_sinceRefresh >= Settings.RefreshRemotePanelSeconds) { _sinceRefresh = 0; _ = Right.RefreshAsync(quiet: true); }
     }
     private int _sinceRefresh;
     private bool _checkedForUpdates;
@@ -361,6 +369,10 @@ public sealed partial class MainWindow : Window
         var (ctrl, shift, alt) = (Down(VirtualKey.Control), Down(VirtualKey.Shift), Down(VirtualKey.Menu));
         var keys = CommandTools.Describe(e.Key, ctrl, shift, alt);
         if (keys.Length == 0) return;
+        // The terminal takes every key but those that lead out of it.
+        if (_terminals.HasKeyboard && keys is not ("Ctrl+Tab" or "Ctrl+Shift+Tab" or "Ctrl+Shift+T" or "Ctrl+`" or "Ctrl+Shift+`")) return;
+        // The key that hides the terminal first goes to it.
+        if (keys is "Ctrl+Shift+T" or "Ctrl+`" && _terminals is { IsOpen: true, HasKeyboard: false, Selected: not null }) { e.Handled = true; _terminals.FocusTerminal(); return; }
         // In a text box, plain keys and editing shortcuts belong to the text.
         if (IsTyping && !(e.Key is >= VirtualKey.F1 and <= VirtualKey.F12) && !(ctrl && keys is not ("Ctrl+A" or "Ctrl+C" or "Ctrl+V" or "Ctrl+X" or "Ctrl+Z" or "Ctrl+Y" or "Ctrl+Left" or "Ctrl+Right" or "Ctrl+Shift+Left" or "Ctrl+Shift+Right")) && !(alt && e.Key is not (VirtualKey.Left or VirtualKey.Right))) return;
         if (keys is "Ctrl+Tab" or "Ctrl+Shift+Tab") { e.Handled = true; CycleTab(shift ? -1 : 1); return; }
@@ -416,6 +428,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Hide();
         _tray.Dispose();
         Editors.CloseAll();
+        _terminals.CloseAll();
         await Queue.DisposeAsync();
         foreach (var tab in Tabs) if (tab.Session != null) await tab.Session.DisposeAsync();
         return true;

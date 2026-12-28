@@ -89,10 +89,16 @@ public sealed partial class HelpWindow : DialogWindow
     {
         (string Key, string Text)[] basics = [("Enter", "Open the directory or file"), ("Backspace", "Parent directory"), ("Tab", "Other panel"), ("Space", "Size of the directory"), ("A … Z", "Jump to a file by name"), ("Ctrl+Tab", "Next tab")];
         string[] mouse = ["Drag to the other panel, to a directory, or to Explorer. Hold Shift to move. Explorer always gets copies of the server's files.", "Click a part of the path to go there; double-click the bar to type a path.", "Right-click a column header to choose columns; double-click a divider to fit."];
+        (string Key, string Text)[] terminal =
+        [
+            ("Ctrl+C, Ctrl+Shift+C", "Copy the selected text; without a selection, Ctrl+C interrupts the program"), ("Ctrl+V, Shift+Ins", "Paste text"), ("Ctrl+Shift+A", "Select All"),
+            ("Shift+PgUp, Shift+PgDn", "Scroll by a page"), ("Ctrl+Click", "Open a link"), ("Shift+Drag", "Select text while a program uses the mouse"),
+        ];
         return new("keys", L.T("Keyboard and mouse"), "\uE765",
         [
             Heading(L.T("Mouse")), .. mouse.Select(m => new HelpBlock(HelpBlockKind.Bullet, [new(HelpStyle.Plain, L.T(m))])),
             Heading(L.T("Keyboard")), Table(basics.Select(b => (L.T(b.Key), L.T(b.Text)))),
+            Heading(L.T("In the terminal")), Table(terminal.Select(b => (L.T(b.Key), L.T(b.Text)))),
             Heading(L.T("Commands")), Table(main.Tools.All.Values.Where(c => c.Shortcut.Length > 0).OrderBy(c => c.Text, StringComparer.CurrentCulture).Select(c => (c.Shortcut, c.Text.TrimEnd('…')))),
         ]);
     }

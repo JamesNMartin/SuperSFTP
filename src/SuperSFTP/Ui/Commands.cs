@@ -200,7 +200,7 @@ public sealed class CommandTools(Func<FilePanel> active, Func<string, FilePanel,
         {
             >= VirtualKey.F1 and <= VirtualKey.F24 or >= VirtualKey.A and <= VirtualKey.Z => key.ToString(), >= VirtualKey.Number0 and <= VirtualKey.Number9 => ((int)key - 48).ToString(System.Globalization.CultureInfo.InvariantCulture),
             VirtualKey.Add => "Num +", VirtualKey.Subtract => "Num -", VirtualKey.Multiply => "Num *", VirtualKey.Delete => "Del", VirtualKey.Insert => "Ins", VirtualKey.Enter => "Enter",
-            VirtualKey.Left => "Left", VirtualKey.Right => "Right", (VirtualKey)220 => "\\", (VirtualKey)190 => ".", VirtualKey.Tab => "Tab", _ => "",
+            VirtualKey.Left => "Left", VirtualKey.Right => "Right", (VirtualKey)220 => "\\", (VirtualKey)190 => ".", (VirtualKey)192 => "`", VirtualKey.Tab => "Tab", _ => "",
         };
         return name.Length == 0 ? "" : (ctrl ? "Ctrl+" : "") + (shift ? "Shift+" : "") + (alt ? "Alt+" : "") + name;
     }

@@ -159,6 +159,7 @@ public sealed class EncryptedFileSystem(IFileSystem inner, string hexKey, Dictio
     }
 
     public Task<CommandResult> ExecuteAsync(string command, string? workingDirectory, CancellationToken ct = default) => inner.ExecuteAsync(command, workingDirectory, ct);
+    public Task<IShell> OpenShellAsync(string? directory, int columns, int rows, CancellationToken ct = default) => inner.OpenShellAsync(directory, columns, rows, ct);
     public Task<string> ChecksumAsync(string path, string algorithm, CancellationToken ct = default) => throw new FileSystemException("The server cannot calculate checksums of encrypted files.");
     public Task<SpaceInfo?> GetSpaceAsync(string path, CancellationToken ct = default) => inner.GetSpaceAsync(path, ct);
     public Task KeepAliveAsync(CancellationToken ct = default) => inner.KeepAliveAsync(ct);

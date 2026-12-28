@@ -58,6 +58,19 @@ public abstract class SshFileSystem(ConnectionContext context) : RemoteFileSyste
     public override Task<CommandResult> ExecuteAsync(string command, string? workingDirectory, CancellationToken ct = default) =>
         RunAsync(workingDirectory == null ? command : $"cd {Q(workingDirectory)} && {command}", ct, prepareEnvironment: false);
 
+    public override async Task<IShell> OpenShellAsync(string? directory, int columns, int rows, CancellationToken ct = default)
+    {
+        var client = await GetShellAsync(ct).ConfigureAwait(false);
+        SshShell shell;
+        try { shell = new SshShell(client, ShellEnvironment.Open(client, columns, rows), TextEncoding is not UTF8Encoding); }
+        catch (Exception e) when (e is SshConnectionException or InvalidOperationException or IOException) { throw Translate(e, "terminal"); }
+        catch (SshException e) { throw new FileSystemException(L.F($"The server does not allow a terminal. {e.Message}"), e); }
+        Context.Log.Info("A terminal is open.");
+        // The space keeps the line out of the history of most shells.
+        if (directory != null) shell.Write(Encoding.UTF8.GetBytes($" cd {Q(directory)}\r"));
+        return shell;
+    }
+
     public override async Task CopyAsync(FileItem source, string to, CancellationToken ct = default) =>
         await RunCheckedAsync($"cp -p -r -f {Q(source.FullPath)} {Q(to)}", ct).ConfigureAwait(false);
 

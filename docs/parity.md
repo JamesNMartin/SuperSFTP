@@ -13,6 +13,7 @@ Works = implemented. The integration tests run the engine against real servers; 
 | Synchronization | Both, remote, local; mirror; timestamps; by time, size or checksum; preview; keep up to date |
 | Two-panel window | Tabs, local tabs, tree, thumbnails, filter, file colors, bookmarks, synchronized browsing, command line, custom commands |
 | Explorer window | One panel; files are uploaded from Explorer or with the Upload commands |
+| Terminal | A panel with several terminals, on the server or on this computer. WinSCP has none and starts PuTTY, which works here, too. |
 | Editor | Internal and external, several files, upload on save |
 | Encrypted files | AES-256, the same format as WinSCP |
 | Keys | Make, convert, change passphrase and comment, add a certificate (window and `/keygen`), install on a server (window and `/copyid`) |
@@ -33,7 +34,7 @@ Works = implemented. The integration tests run the engine against real servers; 
 | COM library loaded into the calling program | A program of its own, `SuperSFTP.Automation.exe`, so 32-bit and 64-bit callers use the same one. Switch it on under Preferences > Integration. |
 | Names `WinSCP.*` for COM and the .NET namespace | Names of its own, so both programs can be installed side by side. Scripts need the names changed. |
 | `/rawconfig` lasts for one run | In the window, the values are saved on exit. In the console they are not. |
-| Console window for commands | Runs one command at a time; programs that need a terminal, such as `top`, do not work. "Open Terminal" starts a real one. |
+| Console window for commands | "Run Single Commands" runs one command at a time, as in WinSCP. Programs that need a terminal, such as `top`, work in the terminal panel. |
 | Update check asks winscp.net | Asks GitHub for the newest release of SuperSFTP. The address is `UpdateFeed` in `Directory.Build.props`. |
 | Dozens of languages | Four. Script and console output is always English. |
 
