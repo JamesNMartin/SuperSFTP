@@ -6,7 +6,6 @@ using SuperSFTP.Core.Config;
 namespace SuperSFTP.Core.Scripting;
 
 /// <summary>The command line of the programs.</summary>
-/// <remarks>The switches are those of https://winscp.net/eng/docs/commandline, as far as they make sense here.</remarks>
 public static partial class ProgramArguments
 {
     public const string Usage = """
@@ -95,7 +94,7 @@ public static partial class ProgramArguments
         var colon = text.IndexOf(':');
         if (colon < 1) return false;
         var scheme = text[..colon];
-        foreach (var prefix in (string[])["winscp-", "supersftp-"]) if (scheme.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) scheme = scheme[prefix.Length..];
+        if (scheme.StartsWith("supersftp-", StringComparison.OrdinalIgnoreCase)) scheme = scheme["supersftp-".Length..];
         return SessionUrl.LinkSchemes.Contains(scheme, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -136,7 +135,7 @@ public static partial class ProgramArguments
         return config;
     }
 
-    /// <summary>Settings have the names of the properties. The section that WinSCP writes before them can stay.</summary>
+    /// <summary>Settings have the names of the properties. A section before them, as in Section\Name=value, is ignored.</summary>
     private static void SetConfig(AppSettings settings, string text)
     {
         var (name, value) = SplitSetting(text);
@@ -150,7 +149,7 @@ public static partial class ProgramArguments
         var property = typeof(AppSettings).GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
         var simple = property != null && property.Name != nameof(AppSettings.MasterPasswordVerifier) && (property.PropertyType.IsEnum || property.PropertyType == typeof(string) || property.PropertyType == typeof(bool) || property.PropertyType == typeof(int) || property.PropertyType == typeof(double));
         if (!simple || RawValue.Read(property!.PropertyType, value) is not { } read) throw new ScriptException($"Unknown or invalid raw setting '{text}'.");
-        // WinSCP counts bytes, and here it is KB.
+        // The switch takes bytes, and the setting is in KB.
         if (property.Name == nameof(AppSettings.LogMaxSize)) read = (int)Math.Ceiling((int)read / 1024.0);
         property.SetValue(settings, read);
     }

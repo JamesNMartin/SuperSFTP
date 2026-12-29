@@ -8,7 +8,6 @@ namespace SuperSFTP.Core.Scripting;
 public sealed class ScriptException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>The notation of script lines: quotes and variables.</summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/scripting.</remarks>
 public static partial class ScriptText
 {
     /// <summary>Splits a line at spaces. Quotes keep spaces together, and two quotes inside of quotes are one.</summary>

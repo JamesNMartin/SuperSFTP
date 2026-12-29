@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SuperSFTP.Tests;
 
-/// <summary>What WinSCP's public help pages say about scripts, as far as it needs no server.</summary>
+/// <summary>The notation of scripts and the command line, as far as it needs no server.</summary>
 public class ScriptNotationTests
 {
     private static readonly DateTime Now = new(2025, 3, 4, 5, 6, 8);

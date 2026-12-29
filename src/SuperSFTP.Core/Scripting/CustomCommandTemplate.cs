@@ -24,7 +24,7 @@ public sealed record CommandContext
 
 /// <summary>A command with patterns such as <c>!</c> for the name of a file.</summary>
 /// <remarks>
-/// Written after the public description at https://winscp.net/eng/docs/custom_command. Values are escaped for the place
+/// Values are escaped for the place
 /// where they stand, so that a file name cannot run a command of its own.
 /// </remarks>
 public sealed class CustomCommandTemplate

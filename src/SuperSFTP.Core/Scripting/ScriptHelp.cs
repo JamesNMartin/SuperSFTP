@@ -41,7 +41,6 @@ public sealed record ScriptSwitch(string Shown, string Meaning)
 }
 
 /// <summary>All commands of scripts. The engine reads from here what it accepts, so that the help cannot differ from it.</summary>
-/// <remarks>The commands are those of https://winscp.net/eng/docs/scripting.</remarks>
 public static class ScriptHelp
 {
     private static readonly ScriptSwitch[] Transfer =

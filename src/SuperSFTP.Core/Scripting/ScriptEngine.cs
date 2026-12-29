@@ -10,7 +10,6 @@ namespace SuperSFTP.Core.Scripting;
 public enum BatchMode { Off, On, Abort, Continue }
 
 /// <summary>Runs script commands, one line after the other.</summary>
-/// <remarks>Written after the public descriptions at https://winscp.net/eng/docs/scripting and of the single commands.</remarks>
 public sealed partial class ScriptEngine : IAsyncDisposable
 {
     private const int BatchReconnectSeconds = 120;

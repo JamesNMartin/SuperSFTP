@@ -6,10 +6,9 @@ using System.Xml.Linq;
 namespace SuperSFTP.Core.Scripting;
 
 /// <summary>Writes what was done to a file that programs can read.</summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/logging_xml and the schema that it links to.</remarks>
 public sealed class XmlLog(string path) : IDisposable
 {
-    public const string Namespace = "http://winscp.net/schema/session/1.0";
+    public const string Namespace = "urn:supersftp:session:1";
     private static readonly XNamespace Ns = Namespace;
 
     private readonly Lock _gate = new();

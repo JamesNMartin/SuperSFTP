@@ -8,7 +8,6 @@ namespace SuperSFTP.Core.Scripting;
 public enum CodeFormat { Script, Batch, PowerShell, CSharp }
 
 /// <summary>Writes a script or program that opens a session.</summary>
-/// <remarks>What it offers follows https://winscp.net/eng/docs/ui_generateurl. The texts are our own.</remarks>
 public static class CodeGenerator
 {
     /// <summary>Settings that the address or a switch says, or that are about the window.</summary>

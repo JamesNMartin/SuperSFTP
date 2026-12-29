@@ -42,7 +42,7 @@ try
     await using var script = new ScriptEngine(config, host);
     if (a.Value("log") is { } log)
     {
-        // As in WinSCP, the ending says which kind of log is meant.
+        // The ending says which kind of log is meant.
         if (log.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) script.Xml = new XmlLog(log) { Groups = a.Has("xmlgroups") };
         else script.LogPath = log;
     }
