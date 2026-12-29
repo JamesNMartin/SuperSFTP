@@ -11,9 +11,6 @@ namespace SuperSFTP.Automation;
 /// A connection to a server, and what can be done with it. All methods wait until the work is done, and handlers of events are
 /// called meanwhile, on the thread that called the method. A handler cannot use the session, except for <see cref="Abort"/>.
 /// </summary>
-/// <remarks>
-/// No other program is started, so the properties about one do nothing.
-/// </remarks>
 [ComVisible(true), ProgId("SuperSFTP.Session"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A01")]
 public sealed partial class Session : IDisposable
 {
@@ -92,20 +89,6 @@ public sealed partial class Session : IDisposable
             field = value;
         }
     } = TimeSpan.FromMinutes(1);
-
-    // For old code
-    /// <summary>Does nothing: there is no other program.</summary>
-    public string? ExecutablePath { get; set; }
-    /// <inheritdoc cref="ExecutablePath"/>
-    public string? AdditionalExecutableArguments { get; set; }
-    /// <inheritdoc cref="ExecutablePath"/>
-    public string? ExecutableProcessUserName { get; set; }
-    /// <inheritdoc cref="ExecutablePath"/>
-    public System.Security.SecureString? ExecutableProcessPassword { get; set; }
-    /// <inheritdoc cref="ExecutablePath"/>
-    public bool DisableVersionCheck { get; set; }
-    /// <summary>Does nothing: a log that was asked for always stays.</summary>
-    public bool XmlLogPreserve { get; set; }
 
     // After Open
 

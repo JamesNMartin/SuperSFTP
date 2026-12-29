@@ -17,9 +17,6 @@ public sealed class RemotePath
         return path2.Length == 0 ? path1 : AddDirectorySeparator(path1) + path2;
     }
 
-    [Obsolete("Use Combine.")]
-    public static string CombinePaths(string path1, string path2) => Combine(path1, path2);
-
     /// <summary>Adds a slash at the end when there is none.</summary>
     public static string AddDirectorySeparator(string path)
     {

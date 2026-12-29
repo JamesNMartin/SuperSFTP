@@ -65,12 +65,6 @@ public sealed class SessionOptions
     /// <summary>One or more, with semicolons between them.</summary>
     public string? SshHostKeyFingerprint { get; set; }
     public SshHostKeyPolicy SshHostKeyPolicy { get; set => field = Defined(value); }
-    [Obsolete("Use SshHostKeyPolicy.")]
-    public bool GiveUpSecurityAndAcceptAnySshHostKey
-    {
-        get => SshHostKeyPolicy == SshHostKeyPolicy.GiveUpSecurityAndAcceptAny;
-        set => SshHostKeyPolicy = value ? SshHostKeyPolicy.GiveUpSecurityAndAcceptAny : SshHostKeyPolicy.Check;
-    }
     public string? SshPrivateKeyPath { get; set; }
     /// <summary>What stands in the key file, instead of where it is.</summary>
     public string? SshPrivateKey { get; set; }
@@ -81,12 +75,8 @@ public sealed class SessionOptions
 
     // WebDAV and S3
     public bool Secure { get; set; }
-    [Obsolete("Use Secure.")]
-    public bool WebdavSecure { get => Secure; set => Secure = value; }
     /// <summary>The directory or bucket to begin with, for users who may not see what is above it.</summary>
     public string? RootPath { get; set; }
-    [Obsolete("Use RootPath.")]
-    public string? WebdavRoot { get => RootPath; set => RootPath = value; }
 
     // TLS
     /// <summary>One or more, with semicolons between them. Without any, Windows decides about the certificate.</summary>
