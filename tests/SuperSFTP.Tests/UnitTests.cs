@@ -125,6 +125,69 @@ public class FileMaskTests
     public void LiteralNames(string name) => Assert.Equal(name, NameMask.Apply("other.html", NameMask.Literal(name)));
 }
 
+public class CopyOptionsTests
+{
+    private static CopyOptions Set(string name, string value)
+    {
+        var o = new CopyOptions();
+        Assert.True(o.TrySetRaw(name, value));
+        return o;
+    }
+
+    [Theory]
+    [InlineData("on", true)]
+    [InlineData("1", true)]
+    [InlineData("Off", false)]
+    [InlineData("0", false)]
+    public void Switches(string value, bool expected) => Assert.Equal(expected, Set("excludehiddenfiles", value).ExcludeHidden);
+
+    [Fact]
+    public void Values()
+    {
+        Assert.Equal(TransferMode.Automatic, Set("TransferMode", "2").Mode);
+        Assert.Equal(NameCase.Lower, Set("FileNameCase", "2").NameCase);
+        Assert.Equal(ResumeSupport.Off, Set("ResumeSupport", "2").Resume);
+        Assert.Equal(2048, Set("ResumeThreshold", "2048").ResumeThreshold);
+        Assert.Equal("640", Set("Text", "rw-r-----").Permissions);
+        Assert.Equal("*.a; *.b", Set("Masks", "*.a; *.b").TextMask);
+        Assert.Equal("*.txt | temp/", Set("IncludeFileMask", "*.txt | temp/").FileMask);
+        Assert.False(Set("ReplaceInvalidChars", "0").ReplaceInvalidCharacters);
+        Assert.True(Set("ReplaceInvalidChars", "95").ReplaceInvalidCharacters);
+    }
+
+    /// <summary>A limit below 1 KB stays a limit.</summary>
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("1", 1)]
+    [InlineData("10240", 10)]
+    public void SpeedLimits(string value, int expected) => Assert.Equal(expected, Set("CPSLimit", value).SpeedLimit);
+
+    [Theory]
+    [InlineData("NoSuchSetting", "1")]
+    [InlineData("PreserveTime", "maybe")]
+    [InlineData("TransferMode", "3")]
+    [InlineData("CPSLimit", "-5")]
+    [InlineData("Text", "rwx")]
+    [InlineData("IncludeFileMask", "a|b|c")]
+    public void BadValuesChangeNothing(string name, string value)
+    {
+        var o = new CopyOptions();
+        Assert.False(o.TrySetRaw(name, value));
+        Assert.Equal(new CopyOptions(), o);
+    }
+
+    [Fact]
+    public void TextFilesAreFoundByTheirMask()
+    {
+        var o = new CopyOptions { Mode = TransferMode.Automatic };
+        Assert.True(o.UsesText("a.TXT"));
+        Assert.True(o.UsesText(".htaccess"));
+        Assert.False(o.UsesText("a.zip"));
+        Assert.True((o with { Mode = TransferMode.Ascii }).UsesText("a.zip"));
+        Assert.False((o with { Mode = TransferMode.Binary }).UsesText("a.txt"));
+    }
+}
+
 public class CodecTests
 {
     [Theory]
