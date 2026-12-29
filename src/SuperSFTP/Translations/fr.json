@@ -509,6 +509,7 @@
  "{0} site(s) found.": "{0} site(s) trouvé(s).",
  "Import": "Importer",
  "Select the sites to import.": "Sélectionnez les sites à importer.",
+ "WinSCP's saved passwords and encryption keys are not imported. Enter them in the settings of each site.": "Les mots de passe et clés de chiffrement enregistrés dans WinSCP ne sont pas importés. Saisissez-les dans les paramètres de chaque site.",
  "{0} site(s) with the same name exist already. Replace them?": "{0} site(s) du même nom existent déjà. Les remplacer ?",
  "{0} site(s) were imported.": "{0} site(s) importé(s).",
  "Clean up application data": "Nettoyer les données de l'application",
