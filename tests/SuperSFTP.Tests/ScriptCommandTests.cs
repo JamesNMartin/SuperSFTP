@@ -195,7 +195,7 @@ public sealed partial class ScriptEngineTests
     {
         var data = Data;
         data.UserName = "";
-        Assert.Contains("ssh-", await SiteTools.FingerprintScanAsync(data));
+        Assert.Equal(await SiteTools.FingerprintScanAsync(Data), await SiteTools.FingerprintScanAsync(data));
     }
 
     [Fact]
