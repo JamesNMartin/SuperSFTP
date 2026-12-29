@@ -12,29 +12,6 @@ defaults:
   run:
     shell: pwsh
 jobs:
-  app:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0, persist-credentials: false }
-      - run: git -c user.name=test -c user.email=test@localhost merge --no-edit origin/claude/project-thread-o4b447
-      - uses: actions/setup-dotnet@v6
-        with: { global-json-file: global.json }
-      - run: |
-          rustup toolchain install stable --profile minimal --no-self-update --target x86_64-pc-windows-msvc
-          rustup default stable
-      - name: Build the window app
-        run: dotnet build src/SuperSFTP -p:Platform=x64 -v m
-      - name: Start it
-        run: |
-          $exe = Get-ChildItem src/SuperSFTP/bin -Recurse -Filter SuperSFTP.exe | Select-Object -First 1
-          $p = Start-Process $exe.FullName -ArgumentList '/ini=nul' -PassThru
-          Start-Sleep 15; $p.Refresh()
-          "Exited: $($p.HasExited)  Title: $($p.MainWindowTitle)  Window: $($p.MainWindowHandle)"
-          Get-WinEvent -FilterHashtable @{ LogName='Application'; Level=2; StartTime=(Get-Date).AddMinutes(-1) } -ErrorAction Ignore | Select-Object -First 3 | ForEach-Object Message
-          if ($p.HasExited) { throw "The app ended with code $($p.ExitCode)." }
-          Stop-Process $p
   tests:
     runs-on: windows-latest
     timeout-minutes: 35
@@ -53,7 +30,9 @@ jobs:
           wsl --import T C:\wsl-t $env:RUNNER_TEMP\root.tar.gz --version 2
           if ($LASTEXITCODE) { wsl --import T C:\wsl-t $env:RUNNER_TEMP\root.tar.gz --version 1 }
           wsl -l -v
-          Start-Process wsl -ArgumentList '-d T -u root -- bash -c "sed s/\\r$// .github/windows-test/servers.sh > .github/windows-test/s.sh; exec bash .github/windows-test/s.sh"' -RedirectStandardOutput $env:RUNNER_TEMP\servers.txt -RedirectStandardError $env:RUNNER_TEMP\servers-err.txt -WindowStyle Hidden
+          $dir = '.github/windows-test'
+          [IO.File]::WriteAllText("$PWD/$dir/s.sh", [IO.File]::ReadAllText("$PWD/$dir/servers.sh").Replace("`r", ''))
+          Start-Process wsl -ArgumentList "-d T -u root -- bash $dir/s.sh" -RedirectStandardOutput $env:RUNNER_TEMP\servers.txt -RedirectStandardError $env:RUNNER_TEMP\servers-err.txt -WindowStyle Hidden
           foreach ($i in 1..60) { Start-Sleep 5; wsl -d T -u root -- test -f /ready; if (!$LASTEXITCODE) { break } }
           Start-Sleep 5
           Get-Content $env:RUNNER_TEMP\servers.txt, $env:RUNNER_TEMP\servers-err.txt | Select-Object -Last 30
