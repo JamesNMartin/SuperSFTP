@@ -203,20 +203,6 @@ public class CodecTests
         Assert.Equal(p, Permissions.Parse(octal));
     }
 
-    [Theory]
-    [InlineData("secret", "userhost")]
-    [InlineData("pässwörd ☃", "me@example.com")]
-    [InlineData("", "k")]
-    public void WinScpPassword_RoundTrips(string password, string key) => Assert.Equal(password, WinScpPassword.Decode(WinScpPassword.Encode(password, key), key));
-
-    [Fact]
-    public void WinScpPassword_LongAndWrongKey()
-    {
-        var password = new string('x', 400);
-        Assert.Equal(password, WinScpPassword.Decode(WinScpPassword.Encode(password, "k"), "k"));
-        Assert.Equal("", WinScpPassword.Decode(WinScpPassword.Encode("a", "k"), "other"));
-    }
-
     [Fact]
     public void EncryptedNames_RoundTrip()
     {
@@ -383,9 +369,10 @@ public sealed class ConfigTests : IDisposable
     public void ImportsWinScpIni()
     {
         var file = Path.Combine(_dir, "WinSCP.ini");
-        File.WriteAllText(file, $"[Configuration\\Interface]\nX=1\n[Sessions\\Default%20Settings]\nHostName=zzz\n[Sessions\\Work/My%20Site]\nHostName=example.com\nPortNumber=2222\nUserName=me\nFSProtocol=5\nFtps=3\nPassword={WinScpPassword.Encode("pw", "meexample.com")}\nRemoteDirectory=/a%20b\n");
+        File.WriteAllText(file, $"[Configuration\\Interface]\nX=1\n[Sessions\\Default%20Settings]\nHostName=zzz\n[Sessions\\Work/My%20Site]\nHostName=example.com\nPortNumber=2222\nUserName=me\nFSProtocol=5\nFtps=3\nPassword=A35C1122\nPassphrase=A35C\nEncryptKey=A35C\nRemoteDirectory=/a%20b\n");
         var site = Assert.Single(Importers.FromWinScpIni(file));
-        Assert.Equal(("Work/My Site", "example.com", 2222, "me", "pw", "/a b"), (site.Name, site.HostName, site.PortNumber, site.UserName, site.Password, site.RemoteDirectory));
+        Assert.Equal(("Work/My Site", "example.com", 2222, "me", "", "/a b"), (site.Name, site.HostName, site.PortNumber, site.UserName, site.Password, site.RemoteDirectory));
+        Assert.Equal(("", ""), (site.Passphrase, site.EncryptKey));
         Assert.Equal((FileProtocol.Ftp, TlsMode.ExplicitTls), (site.FSProtocol, site.Ftps));
     }
 

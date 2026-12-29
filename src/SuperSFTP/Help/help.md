@@ -34,7 +34,7 @@ The Site Manager keeps everything that is needed to connect: **Ctrl+N** opens it
 - A slash in the name makes folders: `Customers/Example/Web`. Drag sites to move them.
 - **Login** on a folder opens all of its sites, each in a tab.
 - **Tabs, Save Workspace** remembers all open tabs under one name.
-- **Tools, Import Sites** takes sites over from WinSCP, PuTTY, FileZilla and OpenSSH.
+- **Tools, Import Sites** takes sites over from WinSCP, PuTTY, FileZilla and OpenSSH. Passwords and encryption keys that WinSCP saved are not taken over.
 - **Tools, Export/Backup Configuration** writes all sites and settings into one file.
 
 ## Advanced settings

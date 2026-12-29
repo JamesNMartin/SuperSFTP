@@ -62,16 +62,9 @@ public static class Importers
         // Workspaces are lists of tabs, not sites.
         if (name == "Default Settings" || values.GetValueOrDefault("IsWorkspace") == "1" || values.GetValueOrDefault("HostName", "").Length == 0) return null;
         var site = new SessionData { Name = name };
+        // WinSCP hides passwords and keys in a way that it does not document. They stay out, also as the text that is stored.
         foreach (var (key, value) in values) if (!SessionData.IsSecret(key)) site.TrySetRaw(key, Unescape(value));
         if (!values.ContainsKey(nameof(SessionData.PortNumber))) site.PortNumber = site.DefaultPort;
-
-        // WinSCP does not document how it hides passwords. Only WinScpPassword knows about it.
-        string Password(string key, string salt) => values.TryGetValue(key, out var hidden) ? WinScpPassword.Decode(hidden, salt) : "";
-        site.Password = Password("Password", site.UserName + site.HostName);
-        site.TunnelPassword = Password("TunnelPassword", site.TunnelUserName + site.TunnelHostName) is { Length: > 0 } tunnel ? tunnel : site.TunnelPassword;
-        site.ProxyPassword = Password("ProxyPasswordEnc", site.ProxyUsername + site.ProxyHost);
-        site.EncryptKey = Password("EncryptKey", site.UserName + site.HostName) is { Length: > 0 } encryption ? encryption : site.EncryptKey;
-        site.Passphrase = Password("Passphrase", "");
         return site;
     }
 

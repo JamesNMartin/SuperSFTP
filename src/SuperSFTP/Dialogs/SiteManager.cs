@@ -558,6 +558,8 @@ public static class ImportDialog
             found.Clear();
             try { found = await sources[source.SelectedIndex].Read(); note.Text = found.Count == 0 ? L.T("No sites were found there.") : L.F($"{found.Count} site(s) found."); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException) { note.Text = e.Message; }
+            // Without its key, a site would send files that are not encrypted.
+            if (found.Count > 0 && source.SelectedIndex <= 1) note.Text += " " + L.T("WinSCP's saved passwords and encryption keys are not imported. Enter them in the settings of each site.");
             foreach (var s in found) list.Items.Add($"{s.Name}   ({(s.UserName.Length > 0 ? s.UserName + "@" : "")}{s.HostName})");
             list.SelectAll();
         };
