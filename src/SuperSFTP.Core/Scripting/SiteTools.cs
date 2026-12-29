@@ -50,13 +50,16 @@ public static class SiteTools
         // What was accepted before must not hide the question. A password is not needed and is not sent.
         var data = site.Clone();
         (data.SshHostKey, data.Password, data.TryAgent, data.PublicKeyFile) = ("", "", false, "");
+        // The key comes before the login, but without a name the login would not begin.
+        if (data.UserName.Length == 0) data.UserName = "anonymous";
         var scanner = new Scanner();
         await using var session = new Session(data, new ConfigStore { InMemory = true }, scanner);
         try { await session.ConnectAsync(ct).ConfigureAwait(false); }
         catch (Exception e) when (e is IOException && !ct.IsCancellationRequested && (scanner.Seen != null || session.Context.ServerFingerprint.Length > 0)) { }
-        if (scanner.Seen is { } seen) return $"{seen.KeyKind} {seen.Fingerprint}";
         // A certificate that Windows trusts raises no question.
-        return session.Context.ServerFingerprint is { Length: > 0 } print ? print : throw new ScriptException("The server showed neither a host key nor a certificate.");
+        var print = scanner.Seen?.Fingerprint ?? session.Context.ServerFingerprint;
+        // In this form, the switch -hostkey takes it.
+        return print.Length > 0 ? print.Replace("SHA256:", "") : throw new ScriptException("The server showed neither a host key nor a certificate.");
     }
 
     /// <summary>Adds a public key to those that may log in on the server.</summary>

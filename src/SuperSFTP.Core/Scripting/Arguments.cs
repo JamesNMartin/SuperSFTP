@@ -24,7 +24,7 @@ public sealed class Arguments
                 onlyWords = true;
                 if (!isLong) list = null;
             }
-            else if (!onlyWords && word.Length > 1 && marks.Contains(word[0]))
+            else if (!onlyWords && IsSwitch(word, marks))
             {
                 var (name, value) = ReadSwitch(word);
                 (var count, name) = ReadCount(name);
@@ -39,6 +39,9 @@ public sealed class Arguments
             else Positional.Add(word);
         }
     }
+
+    /// <summary>No switch has a slash in its name, so "/var/www" is a directory.</summary>
+    private static bool IsSwitch(string word, string marks) => word.Length > 1 && marks.Contains(word[0]) && !word.AsSpan(1, (word.IndexOf('=') is > 0 and var equals ? equals : word.Length) - 1).Contains('/');
 
     private static (string Name, string? Value) ReadSwitch(string word)
     {

@@ -252,7 +252,7 @@ public sealed partial class ScriptEngine
             _ => "Changed",
         };
         var side = item.Action switch { SyncAction.DeleteLocal => "delete here", SyncAction.DeleteRemote => "delete on the server", _ => item.IsUpload ? "upload" : "download" };
-        return $"{what} {(item.IsDirectory ? "directory" : "file")}: {(item.Action is SyncAction.DownloadNew or SyncAction.DownloadUpdate or SyncAction.DeleteRemote ? item.Remote : item.Local)!.FullPath} ({side})";
+        return $"{what} file: {(item.Action is SyncAction.DownloadNew or SyncAction.DownloadUpdate or SyncAction.DeleteRemote ? item.Remote : item.Local)!.FullPath} ({(item.IsDirectory ? "directory, " : "")}{side})";
     }
 
     /// <summary>The names of the actions are those of the schema.</summary>

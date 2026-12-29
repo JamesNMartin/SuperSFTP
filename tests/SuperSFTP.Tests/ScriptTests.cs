@@ -66,7 +66,7 @@ public class ScriptTextTests
     }
 }
 
-public sealed class ScriptEngineTests : ServerTests
+public sealed partial class ScriptEngineTests : ServerTests
 {
     protected override SessionData Data => new() { HostName = "127.0.0.1", PortNumber = 2222, UserName = User, Password = TestPassword, TryAgent = false };
 

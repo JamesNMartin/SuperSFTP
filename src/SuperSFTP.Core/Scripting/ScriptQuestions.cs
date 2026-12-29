@@ -13,8 +13,13 @@ public sealed partial class ScriptEngine
 
         public void Banner(string text) => engine._host.Banner(text);
 
-        public Task<string[]?> PromptAsync(string title, string instructions, IReadOnlyList<Prompt> prompts, CancellationToken ct) =>
-            Unattended ? Task.FromResult<string[]?>(null) : engine._host.PromptAsync(title, instructions, prompts, ct);
+        public Task<string[]?> PromptAsync(string title, string instructions, IReadOnlyList<Prompt> prompts, CancellationToken ct)
+        {
+            if (!Unattended) return engine._host.PromptAsync(title, instructions, prompts, ct);
+            // Without this, a wrong password in a script would only look like a cancelled login.
+            engine._host.Print($"The login needs an answer that nobody can give in batch mode, or the given one was refused: {string.Join(", ", prompts.Select(p => p.Label.Trim().TrimEnd(':')))}");
+            return Task.FromResult<string[]?>(null);
+        }
 
         public Task<TrustAnswer> ConfirmTrustAsync(TrustQuestion question, CancellationToken ct)
         {
