@@ -5,7 +5,6 @@ using Paths = SuperSFTP.Core.Files.RemotePath;
 namespace SuperSFTP.Automation;
 
 /// <summary>Works with paths on the server as text, and says which local path belongs to which remote one.</summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/library_remotepath.</remarks>
 [ComVisible(true), ProgId("SuperSFTP.RemotePath"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A05")]
 public sealed class RemotePath
 {

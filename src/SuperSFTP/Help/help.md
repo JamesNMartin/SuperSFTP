@@ -266,7 +266,7 @@ See also [Commands of scripts](#scriptcommands), [Command line](#commandline) an
 
 # Use from programs | automation | E9F5
 
-The library **SuperSFTP.Automation** lets programs transfer files. Its classes and members have the names of WinSCP's .NET assembly, so existing code needs little more than another namespace.
+The library **SuperSFTP.Automation** lets programs transfer files.
 
 ```
 using SuperSFTP.Automation;

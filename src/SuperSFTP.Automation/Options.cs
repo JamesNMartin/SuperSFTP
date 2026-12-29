@@ -9,7 +9,6 @@ using SuperSFTP.Core.Transfer;
 namespace SuperSFTP.Automation;
 
 /// <summary>Where to connect, and how to log in.</summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/library_sessionoptions.</remarks>
 [ComVisible(true), ProgId("SuperSFTP.SessionOptions"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A02")]
 public sealed class SessionOptions
 {
@@ -99,7 +98,7 @@ public sealed class SessionOptions
     public string Name => string.IsNullOrEmpty(HostName) ? "session" : string.IsNullOrEmpty(UserName) ? HostName : $"{UserName}@{HostName}";
     public override string ToString() => Name;
 
-    /// <summary>Sets anything else that a site can have; see https://winscp.net/eng/docs/rawsettings for the names.</summary>
+    /// <summary>Sets anything else that a site can have, under the name that it has in a stored site.</summary>
     /// <exception cref="ArgumentException">There is no such setting, or the value is not valid for it.</exception>
     public void AddRawSettings(string setting, string value)
     {
@@ -221,7 +220,6 @@ public sealed class SessionOptions
 }
 
 /// <summary>How files are transferred, and which.</summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/library_transferoptions.</remarks>
 [ComVisible(true), ProgId("SuperSFTP.TransferOptions"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A04")]
 public sealed class TransferOptions
 {
@@ -237,7 +235,7 @@ public sealed class TransferOptions
     public int SpeedLimit { get; set { ArgumentOutOfRangeException.ThrowIfNegative(value); field = value; } }
     public OverwriteMode OverwriteMode { get; set => field = SessionOptions.Defined(value); }
 
-    /// <summary>Sets anything else about transfers; see https://winscp.net/eng/docs/rawtransfersettings for the names.</summary>
+    /// <summary>Sets anything else about transfers, under the name that it has in the stored settings.</summary>
     /// <exception cref="ArgumentException">There is no such setting, or the value is not valid for it.</exception>
     public void AddRawSettings(string setting, string value)
     {
@@ -288,7 +286,6 @@ public sealed class TransferResumeSupport
 }
 
 /// <summary>What the owner, the group and others may do with a remote file.</summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/library_filepermissions.</remarks>
 [ComVisible(true), ProgId("SuperSFTP.FilePermissions"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A03")]
 public sealed class FilePermissions
 {

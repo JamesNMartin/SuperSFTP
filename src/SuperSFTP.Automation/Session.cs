@@ -12,8 +12,7 @@ namespace SuperSFTP.Automation;
 /// called meanwhile, on the thread that called the method. A handler cannot use the session, except for <see cref="Abort"/>.
 /// </summary>
 /// <remarks>
-/// Written after the public description at https://winscp.net/eng/docs/library_session. WinSCP's library starts another program
-/// for the work and this one does not, so the properties about that program are here for old code only and do nothing.
+/// No other program is started, so the properties about one do nothing.
 /// </remarks>
 [ComVisible(true), ProgId("SuperSFTP.Session"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A01")]
 public sealed partial class Session : IDisposable
@@ -117,8 +116,7 @@ public sealed partial class Session : IDisposable
     public StringCollection Output { get { lock (_outputGate) return new([.. _output]); } }
 
     /// <summary>
-    /// Changes a setting of the program for this session; see https://winscp.net/eng/docs/rawconfig. Those that say how the
-    /// windows of WinSCP look or behave are not known here.
+    /// Changes a setting of the program for this session, under the name that it has in the stored settings.
     /// </summary>
     /// <exception cref="ArgumentException">There is no such setting, or the value is not valid for it.</exception>
     public void AddRawConfiguration(string setting, string value)

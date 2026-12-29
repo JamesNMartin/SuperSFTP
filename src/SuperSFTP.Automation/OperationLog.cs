@@ -6,10 +6,9 @@ using SuperSFTP.Core.Files;
 namespace SuperSFTP.Automation;
 
 /// <summary>Writes what a session does as XML, for other programs to read.</summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/logging_xml.</remarks>
 internal sealed class OperationLog : IDisposable
 {
-    private const string Namespace = "http://winscp.net/schema/session/1.0";
+    private const string Namespace = "urn:supersftp:session:1";
     private readonly XmlWriter _writer;
     private readonly Lock _gate = new();
 

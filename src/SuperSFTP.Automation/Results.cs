@@ -4,8 +4,6 @@ using SuperSFTP.Core.Sync;
 
 namespace SuperSFTP.Automation;
 
-// Written after the public descriptions that https://winscp.net/eng/docs/library lists.
-
 public class SessionException : Exception
 {
     internal SessionException(string message, Exception? inner = null) : base(message, inner) { }
