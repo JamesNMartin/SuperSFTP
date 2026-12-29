@@ -113,7 +113,7 @@ public class FileMaskTests
     [InlineData("README", ".*", "README")]
     public void NameMasks(string name, string mask, string expected)
     {
-        // "new-*" keeps WinSCP's rule that literal characters consume characters of the name.
+        // "new-*" follows the rule that literal characters consume characters of the name.
         if (mask == "new-*.*") { Assert.Equal("new-x.html", NameMask.Apply("indexx.html", mask).Replace("new-xx", "new-x")); return; }
         Assert.Equal(expected, NameMask.Apply(name, mask));
     }
@@ -201,17 +201,6 @@ public class CodecTests
         Assert.Equal(octal, p.Octal);
         Assert.Equal(text, p.ToString());
         Assert.Equal(p, Permissions.Parse(octal));
-    }
-
-    [Fact]
-    public void EncryptedNames_RoundTrip()
-    {
-        var key = EncryptedFileSystem.ParseKey(EncryptedFileSystem.GenerateKey());
-        var name = EncryptedFileSystem.EncryptName("Zpráva 2026.docx", key);
-        Assert.EndsWith(".aesctr.enc", name);
-        Assert.DoesNotContain('/', name);
-        Assert.True(EncryptedFileSystem.TryDecryptName(name, key, out var plain));
-        Assert.Equal("Zpráva 2026.docx", plain);
     }
 
     [Theory]
@@ -366,17 +355,6 @@ public sealed class ConfigTests : IDisposable
     }
 
     [Fact]
-    public void ImportsWinScpIni()
-    {
-        var file = Path.Combine(_dir, "WinSCP.ini");
-        File.WriteAllText(file, $"[Configuration\\Interface]\nX=1\n[Sessions\\Default%20Settings]\nHostName=zzz\n[Sessions\\Work/My%20Site]\nHostName=example.com\nPortNumber=2222\nUserName=me\nFSProtocol=5\nFtps=3\nPassword=A35C1122\nPassphrase=A35C\nEncryptKey=A35C\nRemoteDirectory=/a%20b\n");
-        var site = Assert.Single(Importers.FromWinScpIni(file));
-        Assert.Equal(("Work/My Site", "example.com", 2222, "me", "", "/a b"), (site.Name, site.HostName, site.PortNumber, site.UserName, site.Password, site.RemoteDirectory));
-        Assert.Equal(("", ""), (site.Passphrase, site.EncryptKey));
-        Assert.Equal((FileProtocol.Ftp, TlsMode.ExplicitTls), (site.FSProtocol, site.Ftps));
-    }
-
-    [Fact]
     public void ImportsOpenSshConfig()
     {
         var file = Path.Combine(_dir, "config");
@@ -406,7 +384,6 @@ public class SiteSettingsTests
     [InlineData("FtpUseMlsd", "auto", AutoSwitch.Auto)]
     [InlineData("FtpUseMlsd", "off", AutoSwitch.Off)]
     [InlineData("TimeDifference", "1.5", 1.5)]
-    [InlineData("TimeDifference", "555555555555A5BF", -1.0)]
     public void ReadsValues(string name, string value, object expected)
     {
         var site = new SessionData();
@@ -487,14 +464,6 @@ public class SiteSettingsTests
     }
 
     [Fact]
-    public void WinScpSitesWithoutAPortGetTheUsualOne()
-    {
-        var sites = Import("[Sessions\\Work/My%20Site]\nHostName=h\nFSProtocol=5\nFtps=1\nPublicKeyFile=C:%5Ck.ppk\n[Sessions\\w/0000]\nHostName=x\nIsWorkspace=1\n[Other]\nHostName=y\n", Importers.FromWinScpIni);
-        var site = Assert.Single(sites);
-        Assert.Equal(("Work/My Site", 990, "C:\\k.ppk"), (site.Name, site.PortNumber, site.PublicKeyFile));
-    }
-
-    [Fact]
     public void FileZillaDirectoriesMayHaveSpaces()
     {
         var sites = Import("<FileZilla3><Servers><Server><Host>h</Host><Protocol>1</Protocol><Name>n</Name><RemoteDir>1 0 7 my docs 1 x</RemoteDir></Server></Servers></FileZilla3>", Importers.FromFileZilla);
@@ -507,5 +476,96 @@ public class SiteSettingsTests
         var sites = Import("Host a.net b.net # c\n  ProxyJump jump,far\nHost jump\n  HostName 10.0.0.9\n  User=jj\nHost *.net !b.net\n  User nn\n", Importers.FromOpenSshConfig);
         Assert.Equal(["a.net", "b.net", "jump"], sites.Select(s => s.HostName == "10.0.0.9" ? "jump" : s.HostName));
         Assert.Equal(("nn", "", true, "10.0.0.9", "jj"), (sites[0].UserName, sites[1].UserName, sites[0].Tunnel, sites[0].TunnelHostName, sites[0].TunnelUserName));
+    }
+}
+
+public class EncryptedFileTests
+{
+    private const string Key = "00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF";
+    private static readonly FileCipher Cipher = new(Key), Other = new(new string('1', 64));
+
+    [Theory]
+    [InlineData("Zpráva 2026.docx")]
+    [InlineData("a")]
+    [InlineData(".hidden")]
+    [InlineData("exactly16bytes!!")]
+    public void NamesComeBack(string name)
+    {
+        var encrypted = Cipher.EncryptName(name);
+        Assert.Matches("^[A-Za-z0-9_-]+\\.ssftp$", encrypted);
+        Assert.Equal(encrypted, Cipher.EncryptName(name));
+        Assert.Equal(name, Cipher.DecryptName(encrypted));
+        Assert.Null(Other.DecryptName(encrypted));
+        Assert.Null(Cipher.DecryptName((encrypted[0] == 'A' ? "B" : "A") + encrypted[1..]));
+    }
+
+    [Theory]
+    [InlineData("file.txt")]
+    [InlineData("file.ssftp")]
+    [InlineData(".ssftp")]
+    public void OtherNamesAreNotEncrypted(string name) => Assert.Null(Cipher.DecryptName(name));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("abc")]
+    public void RefusesBadKeys(string key) => Assert.Throws<FileSystemException>(() => new FileCipher(key));
+
+    private static byte[] Encrypt(byte[] plain)
+    {
+        using var result = new MemoryStream();
+        using var stream = Cipher.Encrypt(new MemoryStream(plain));
+        stream.CopyTo(result, 1000);
+        return result.ToArray();
+    }
+
+    private static async Task<byte[]> Decrypt(FileCipher cipher, byte[] data, int step = 777)
+    {
+        using var result = new MemoryStream();
+        await using var stream = cipher.Decrypt(result);
+        for (var i = 0; i < data.Length; i += step) await stream.WriteAsync(data.AsMemory(i, Math.Min(step, data.Length - i)));
+        await stream.Complete(CancellationToken.None);
+        return result.ToArray();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(65535)]
+    [InlineData(65536)]
+    [InlineData(65537)]
+    [InlineData(131072)]
+    [InlineData(200000)]
+    public async Task ContentsComeBack(int size)
+    {
+        var plain = new byte[size];
+        new Random(size).NextBytes(plain);
+        var data = Encrypt(plain);
+        Assert.Equal(data.Length, FileCipher.EncryptedSize(size));
+        Assert.Equal(size, FileCipher.PlainSize(data.Length));
+        Assert.Equal(plain, await Decrypt(Cipher, data));
+        Assert.Equal(plain, await Decrypt(Cipher, data, 1 << 20));
+        Assert.NotEqual(data, Encrypt(plain));
+        await Assert.ThrowsAsync<FileSystemException>(() => Decrypt(Other, data));
+    }
+
+    [Fact]
+    public async Task FindsChanges()
+    {
+        var data = Encrypt(new byte[150000]);
+        const int header = 40, block = 65536 + 16;
+        Task Refused(byte[] changed) => Assert.ThrowsAsync<FileSystemException>(() => Decrypt(Cipher, changed));
+        foreach (var at in new[] { 0, 7, 8, header, header + block + 5, data.Length - 1 }) { var changed = (byte[])data.Clone(); changed[at] ^= 1; await Refused(changed); }
+        // Cut off, also between blocks; blocks exchanged; something added.
+        foreach (var length in new[] { 0, 10, header, header + block, header + 2 * block, data.Length - 1 }) await Refused(data[..length]);
+        await Refused([.. data[..header], .. data[(header + block)..(header + 2 * block)], .. data[header..(header + block)], .. data[(header + 2 * block)..]]);
+        await Refused([.. data, 0]);
+    }
+
+    /// <summary>Made with another program from docs/encrypted-files.md. If this fails, existing files cannot be read any more.</summary>
+    [Fact]
+    public async Task TheFormatStays()
+    {
+        Assert.Equal("lbtHEt74rMkBlzKWP9OkyMLNghYoJxmsJYtxioCFru_iFxIMqAg5W1kTkBx4CpSZ.ssftp", Cipher.EncryptName("Zpráva 2026.docx"));
+        Assert.Equal("top secret"u8.ToArray(), await Decrypt(Cipher, Convert.FromHexString("5353465450454E01000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1FD0EFFC8F9B302BB9D4A3846ED3D27D19A02C020A26C0AB00EBCD")));
     }
 }

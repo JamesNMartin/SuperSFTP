@@ -359,7 +359,7 @@ public sealed partial class SiteAdvanced : DialogWindow
             f.Group("Server environment", g =>
             {
                 g.Choice("End-of-line characters:", [(0, "LF"), (1, "CR/LF")], () => d.EOLType, v => d.EOLType = v);
-                // The setting is stored as WinSCP's "not UTF-8", so on and off are swapped here.
+                // The setting is stored as "not UTF-8", so on and off are swapped here.
                 if (!s3 && !dav) g.Choice("UTF-8 encoding for file names:", [(AutoSwitch.Auto, "Auto"), (AutoSwitch.Off, "On"), (AutoSwitch.On, "Off")], () => d.Utf, v => d.Utf = v);
                 g.Number("Time zone offset (hours):", () => d.TimeDifference, v => d.TimeDifference = v, -25, 25);
             });
@@ -379,7 +379,7 @@ public sealed partial class SiteAdvanced : DialogWindow
             .Text("Remote recycle bin:", () => d.RecycleBinPath, v => d.RecycleBinPath = v.Trim(), out _, "/home/user/.trash")
             .OnCommit(() => { if ((d.DeleteToRecycleBin || d.OverwrittenToRecycleBin) && d.RecycleBinPath.Length == 0) throw new FormatException("Enter the path of the remote recycle bin."); }));
         pages.Add("Encryption", "\uE8D7", f => f
-            .Note("Encrypts file names and contents with AES-256 before they leave this computer. Without the key they cannot be read by anyone, you included. Keep a copy of it. WinSCP reads the same format.")
+            .Note("Encrypts file names and contents with AES-256 before they leave this computer. Without the key they cannot be read by anyone, you included. Keep a copy of it.")
             .Text("Encryption key (64 hex digits):", () => d.EncryptKey, v => d.EncryptKey = v.Trim(), out var key)
             .Action("Generate key", () => key.Text = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)))
             .Check(() => key.Text.Trim() is { Length: > 0 } k && !(k.Length == 64 && k.All(char.IsAsciiHexDigit)) ? "The encryption key must have 64 hexadecimal digits." : null));
@@ -544,8 +544,6 @@ public static class ImportDialog
         var folder = new TextBox { Header = L.T("Import into folder (optional):") };
         (string Name, Func<Task<List<SessionData>>> Read)[] sources =
         [
-            ("WinSCP", () => Task.FromResult(Importers.FromWinScpRegistry())),
-            ("WinSCP.ini file…", async () => await Pick.FileAsync(dialog, ".ini") is { } f ? Importers.FromWinScpIni(f) : []),
             ("PuTTY", () => Task.FromResult(Importers.FromPutty())),
             ("FileZilla", async () => (File.Exists(Importers.FileZillaDefaultFile) ? Importers.FileZillaDefaultFile : await Pick.FileAsync(dialog, ".xml")) is { } f ? Importers.FromFileZilla(f) : []),
             ("OpenSSH configuration", async () => (File.Exists(Importers.OpenSshDefaultFile) ? Importers.OpenSshDefaultFile : await Pick.FileAsync(dialog)) is { } f ? Importers.FromOpenSshConfig(f) : []),
@@ -558,8 +556,6 @@ public static class ImportDialog
             found.Clear();
             try { found = await sources[source.SelectedIndex].Read(); note.Text = found.Count == 0 ? L.T("No sites were found there.") : L.F($"{found.Count} site(s) found."); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException) { note.Text = e.Message; }
-            // Without its key, a site would send files that are not encrypted.
-            if (found.Count > 0 && source.SelectedIndex <= 1) note.Text += " " + L.T("WinSCP's saved passwords and encryption keys are not imported. Enter them in the settings of each site.");
             foreach (var s in found) list.Items.Add($"{s.Name}   ({(s.UserName.Length > 0 ? s.UserName + "@" : "")}{s.HostName})");
             list.SelectAll();
         };

@@ -10,62 +10,27 @@ namespace SuperSFTP.Core.Config;
 /// <summary>Takes over sites from other programs.</summary>
 public static class Importers
 {
-    private const string PuttyKey = @"Software\SimonTatham\PuTTY\Sessions", WinScpKey = @"Software\Martin Prikryl\WinSCP 2\Sessions";
+    private const string PuttyKey = @"Software\SimonTatham\PuTTY\Sessions";
 
     public static string FileZillaDefaultFile { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FileZilla", "sitemanager.xml");
     public static string OpenSshDefaultFile { get; } = Path.Combine(Home, ".ssh", "config");
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    // ---- WinSCP and PuTTY keep names and values, WinSCP in the registry or in an INI file ----
+    // ---- PuTTY keeps names and values in the registry ----
 
-    public static List<SessionData> FromWinScpRegistry() => FromRegistry(WinScpKey, ReadWinScp);
-
-    public static List<SessionData> FromPutty() => FromRegistry(PuttyKey, ReadPutty);
-
-    private static List<SessionData> FromRegistry(string path, Func<string, Dictionary<string, string>, SessionData?> read)
+    public static List<SessionData> FromPutty()
     {
         var result = new List<SessionData>();
-        using var root = Registry.CurrentUser.OpenSubKey(path);
+        using var root = Registry.CurrentUser.OpenSubKey(PuttyKey);
         foreach (var name in root?.GetSubKeyNames() ?? [])
         {
             using var key = root!.OpenSubKey(name);
             if (key == null) continue;
             var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var value in key.GetValueNames()) values[value] = Convert.ToString(key.GetValue(value), CultureInfo.InvariantCulture) ?? "";
-            if (read(Unescape(name), values) is { } site) result.Add(site);
+            if (ReadPutty(Unescape(name), values) is { } site) result.Add(site);
         }
         return result;
-    }
-
-    public static List<SessionData> FromWinScpIni(string file)
-    {
-        const string prefix = @"Sessions\";
-        var result = new List<SessionData>();
-        string? section = null;
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var raw in File.ReadLines(file).Append("[]"))
-        {
-            var line = raw.Trim();
-            if (line.StartsWith('[') && line.EndsWith(']'))
-            {
-                if (section?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true && ReadWinScp(Unescape(section[prefix.Length..]), values) is { } site) result.Add(site);
-                section = line[1..^1];
-                values.Clear();
-            }
-            else if (line.IndexOf('=') is > 0 and var equals && line[0] != ';') values[line[..equals]] = line[(equals + 1)..];
-        }
-        return result;
-    }
-
-    private static SessionData? ReadWinScp(string name, Dictionary<string, string> values)
-    {
-        // Workspaces are lists of tabs, not sites.
-        if (name == "Default Settings" || values.GetValueOrDefault("IsWorkspace") == "1" || values.GetValueOrDefault("HostName", "").Length == 0) return null;
-        var site = new SessionData { Name = name };
-        // WinSCP hides passwords and keys in a way that it does not document. They stay out, also as the text that is stored.
-        foreach (var (key, value) in values) if (!SessionData.IsSecret(key)) site.TrySetRaw(key, Unescape(value));
-        if (!values.ContainsKey(nameof(SessionData.PortNumber))) site.PortNumber = site.DefaultPort;
-        return site;
     }
 
     private static readonly string[] PuttySettings =
@@ -87,7 +52,7 @@ public static class Importers
         return site;
     }
 
-    /// <summary>Both programs write special characters as %XX. WinSCP puts a byte order mark before texts in UTF-8.</summary>
+    /// <summary>PuTTY writes special characters in names as %XX.</summary>
     private static string Unescape(string text)
     {
         if (!text.Contains('%')) return text;
@@ -98,7 +63,7 @@ public static class Importers
             else if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length) bytes.AddRange(Encoding.UTF8.GetBytes(text.Substring(i++, 2)));
             else bytes.AddRange(Encoding.UTF8.GetBytes(text[i].ToString()));
         }
-        return Encoding.UTF8.GetString([.. bytes]).TrimStart('\uFEFF');
+        return Encoding.UTF8.GetString([.. bytes]);
     }
 
     // ---- FileZilla ----

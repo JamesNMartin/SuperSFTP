@@ -10,7 +10,6 @@ namespace SuperSFTP.Core.Files;
 /// A slash at the end makes a mask for directories, one inside compares the whole path, and "./" at the beginning stands for
 /// the directory where the operation starts. Masks for files can go on with sizes and times: <c>*.log&gt;1M&lt;=7D</c>.
 /// </summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/file_mask.</remarks>
 public sealed class FileMask
 {
     private const string Operators = "<>", Special = "|;,<>";

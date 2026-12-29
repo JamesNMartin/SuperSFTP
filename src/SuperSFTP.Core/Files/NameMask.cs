@@ -6,7 +6,6 @@ namespace SuperSFTP.Core.Files;
 /// Makes the new name of a file: in <c>*.bak</c>, "*" keeps the rest of the name or extension and "?" one character. Any other
 /// character takes the place of one. After a backslash, a character stands for itself.
 /// </summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/operation_mask.</remarks>
 public static class NameMask
 {
     /// <summary>Whether the mask can change a name.</summary>

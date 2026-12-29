@@ -27,8 +27,7 @@ public enum Workaround { Auto = 0, Off = 1, On = 2 }
 internal sealed class SecretAttribute : Attribute;
 
 /// <summary>
-/// A site: where to connect, and how. The properties have the names that scripts and session addresses use for them, which are
-/// those of https://winscp.net/eng/docs/rawsettings, so that they can be set by name.
+/// A site: where to connect, and how. Scripts and session addresses set the properties by their names.
 /// </summary>
 /// <remarks>Stored sites leave out what has its default value. Another default would therefore change the sites that people have.</remarks>
 public sealed class SessionData
@@ -202,16 +201,8 @@ public sealed class SessionData
     internal static IReadOnlyList<PropertyInfo> SecretProperties { get; } = [.. Settings.Where(p => p.IsDefined(typeof(SecretAttribute)))];
     internal static bool IsSecret(string name) => ByName.TryGetValue(name, out var property) && SecretProperties.Contains(property);
 
-    /// <summary>Other names for settings, from WinSCP's documentation.</summary>
-    private static readonly Dictionary<string, string> OtherNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["PingIntervalSecs"] = nameof(PingInterval),
-        ["EncryptKeyPlain"] = nameof(EncryptKey),
-        ["TunnelPasswordPlain"] = nameof(TunnelPassword),
-    };
-
     /// <summary>
-    /// Workarounds that PuTTY and WinSCP know and that need nothing here, since the SSH library does not do what they avoid.
+    /// Workarounds that PuTTY knows and that need nothing here, since the SSH library does not do what they avoid.
     /// Scripts may still set them.
     /// </summary>
     private static readonly HashSet<string> Needless = new(StringComparer.OrdinalIgnoreCase)
@@ -223,11 +214,10 @@ public sealed class SessionData
     public bool TrySetRaw(string name, string value)
     {
         if (Needless.Contains(name)) return RawValue.Read(typeof(Workaround), value) != null;
-        if (!ByName.TryGetValue(OtherNames.GetValueOrDefault(name, name), out var property)) return false;
+        if (!ByName.TryGetValue(name, out var property)) return false;
         object? read;
-        if (property.Name == nameof(TimeDifference) && RawValue.ReadDays(value) is { } days) read = Math.Round(days * 24, 6);
-        else if (property.Name == nameof(ProxyMethod) && Array.FindIndex(ProxyNames, n => n.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase)) is >= 0 and var kind) read = (ProxyKind)kind;
-        // Its numbers are those of WinSCP, where 1 is UTF-8. The words mean UTF-8, too, but the property means the opposite.
+        if (property.Name == nameof(ProxyMethod) && Array.FindIndex(ProxyNames, n => n.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase)) is >= 0 and var kind) read = (ProxyKind)kind;
+        // The number 1 and the word "on" both mean UTF-8, but the property says when names are not in UTF-8.
         else if (property.Name == nameof(Utf) && !int.TryParse(value, out _) && RawValue.ReadSwitch(value) is { } utf8) read = utf8 ? AutoSwitch.Off : AutoSwitch.On;
         else read = RawValue.Read(property.PropertyType, value);
         if (read == null || (read is int port && property.Name.EndsWith("PortNumber", StringComparison.Ordinal) && port is < 0 or > 65535)) return false;

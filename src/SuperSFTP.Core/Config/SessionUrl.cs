@@ -5,7 +5,6 @@ namespace SuperSFTP.Core.Config;
 /// <summary>
 /// Reads and writes addresses such as <c>sftp://user:password;fingerprint=…;x-name=value@host:port/directory/file</c>.
 /// </summary>
-/// <remarks>Written after the public description at https://winscp.net/eng/docs/session_url.</remarks>
 public static class SessionUrl
 {
     /// <param name="FileName">What stands after the last slash: a file to transfer, or empty.</param>
@@ -62,7 +61,8 @@ public static class SessionUrl
         var colon = text.IndexOf(':');
         if (colon < 1) return (null, text);
         var scheme = text[..colon].ToLowerInvariant();
-        foreach (var prefix in (string[])["winscp-", "supersftp-"]) if (scheme.StartsWith(prefix, StringComparison.Ordinal)) scheme = scheme[prefix.Length..];
+        const string prefix = "supersftp-";
+        if (scheme.StartsWith(prefix, StringComparison.Ordinal)) scheme = scheme[prefix.Length..];
         var rest = text[(colon + 1)..];
         var slashes = rest.StartsWith("//", StringComparison.Ordinal);
         if (Schemes.ContainsKey(scheme))

@@ -41,7 +41,7 @@ public sealed class Session : IAsyncDisposable
             .Replace("!D", now.ToString("dd")).Replace("!T", now.ToString("HHmmss")).Replace("!P", Environment.ProcessId.ToString()).Replace("!!", "!");
     }
 
-    private readonly Dictionary<string, Dictionary<string, string>> _encryptedNames = [];
+    private readonly EncryptedFileSystem.NameCache _encryptedNames = new();
 
     private IFileSystem Create(ConnectionContext context)
     {
@@ -53,7 +53,7 @@ public sealed class Session : IAsyncDisposable
             FileProtocol.S3 => new S3FileSystem(context),
             _ => new SftpFileSystem(context),
         };
-        return context.Data.EncryptKey.Length > 0 ? new EncryptedFileSystem(fs, context.Data.EncryptKey, _encryptedNames) : fs;
+        return context.Data.EncryptKey.Length > 0 ? new EncryptedFileSystem(fs, new FileCipher(context.Data.EncryptKey), _encryptedNames, plainLevels: fs is S3FileSystem ? 1 : 0) : fs;
     }
 
     public async Task ConnectAsync(CancellationToken ct = default)

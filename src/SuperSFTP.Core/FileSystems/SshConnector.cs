@@ -239,7 +239,7 @@ internal sealed partial class SshConnector(ConnectionContext context) : IAsyncDi
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^OpenSSH_2\.[235]")] private static partial System.Text.RegularExpressions.Regex OldGroupExchange();
 
-    /// <summary>Applies WinSCP's cipher list: earlier is preferred, everything after WARN is disabled.</summary>
+    /// <summary>Applies the cipher list: earlier is preferred, everything after WARN is disabled.</summary>
     private void OrderCiphers(ConnectionInfo info) => Reorder(info.Encryptions, _data.Cipher, group => group switch
     {
         "aes" => n => n.StartsWith("aes", StringComparison.Ordinal) && !n.Contains("gcm"),
@@ -279,7 +279,7 @@ internal sealed partial class SshConnector(ConnectionContext context) : IAsyncDi
 
     private PrivateKeyFile LoadKey(string file, string passphrase, string certificate, Func<string, string?> ask)
     {
-        // "@" and hexadecimal digits: the key itself, as WinSCP takes it from programs.
+        // "@" and hexadecimal digits: the key itself, which programs may pass.
         byte[]? inMemory = null;
         if (file.StartsWith('@'))
         {

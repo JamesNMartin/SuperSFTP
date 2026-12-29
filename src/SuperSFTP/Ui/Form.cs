@@ -195,7 +195,7 @@ public sealed class Form(bool cards = false)
     {
         var editor = box = new RadioButtons();
         foreach (var o in options) editor.Items.Add(L.T(o.Text));
-        // Side by side when the texts are short enough, as WinSCP lays them out.
+        // Side by side when the texts are short enough.
         if (!cards && options.Sum(o => L.T(o.Text).Length + 6) <= 60) editor.MaxColumns = options.Count;
         editor.SelectedIndex = Math.Max(0, options.ToList().FindIndex(o => o.Value.Equals(get())));
         editor.SelectionChanged += (_, _) => Raise();
