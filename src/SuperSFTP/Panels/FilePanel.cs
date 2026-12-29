@@ -505,7 +505,7 @@ public sealed partial class FilePanel : UserControl
             state.Path = path;
             var settings = App.Config.Settings;
             FileMask.TryParse(state.Filter, out var filter, out _);
-            var shown = items.Where(i => !i.IsParent && i.Name != "." && (settings.ShowHiddenFiles || !i.Hidden) && (state.Filter.Length == 0 || i.IsDirectory || filter.Matches(i)));
+            var shown = items.Where(i => !i.IsParent && i.Name != "." && (settings.ShowHiddenFiles || !i.Hidden) && (state.Filter.Length == 0 || i.IsDirectory || filter?.Matches(i) != false));
             var entries = shown.Select(i => new FileEntry(i, this) { DirectorySize = state.DirectorySizes.TryGetValue(i.FullPath, out var size) ? size : null });
             if (Fs.GetParent(path) is { } parent) entries = entries.Prepend(new FileEntry(new FileItem { Name = "..", FullPath = parent, Kind = FileKind.Directory, Modified = IsLocal ? Directory.GetLastWriteTimeUtc(parent) : null }, this));
             _entries = Sort(entries);

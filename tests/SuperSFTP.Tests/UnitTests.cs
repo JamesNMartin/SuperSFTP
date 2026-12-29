@@ -27,6 +27,21 @@ public class FileMaskTests
     [InlineData("[a-c]?.txt", "/a/d1.txt", false, false)]
     [InlineData("a;;b.txt", "/x/a;b.txt", false, true)]
     [InlineData("public/", "/public/sub/deep", true, true)]
+    [InlineData("images/", "/home/martin/images/avatars", true, true)]
+    [InlineData("images/", "/home/martin", true, false)]
+    [InlineData("images/", "/home/martin/x.txt", false, true)]
+    [InlineData("|temp/", "/a/temp/x", true, true)]
+    [InlineData("*/www/*.php", "/home/u/www/x.php", false, true)]
+    [InlineData("*/www/*.php", "www/x.php", false, true)]
+    [InlineData("*/www/*.php", "/home/u/www/sub/x.php", false, false)]
+    [InlineData(@"c:\web\*.php", @"C:\Web\x.php", false, true)]
+    [InlineData(@"c:\web\*.php", "/web/x.php", false, false)]
+    [InlineData("/web/*.php", @"C:\web\x.php", false, false)]
+    [InlineData("a||b; a<<b; a,,b", "/a,b", false, true)]
+    [InlineData("*b", @"/a\b", false, true)]
+    [InlineData("a*b*c", "/aXbXbc", false, true)]
+    [InlineData("[]]", "/]", false, true)]
+    [InlineData("[a", "/[a", false, true)]
     public void Matches(string mask, string path, bool directory, bool expected) => Assert.Equal(expected, new FileMask(mask).Matches(path, directory));
 
     [Theory]
@@ -36,6 +51,9 @@ public class FileMaskTests
     [InlineData("*<1M", 5, true)]
     [InlineData("*>1K<2K", 1500, true)]
     [InlineData("*>1K<2K", 3000, false)]
+    [InlineData("*> 1K <= 2K", 2048, true)]
+    [InlineData("|*<1K", 5, false)]
+    [InlineData(">1K", 5, false)]
     public void Size(string mask, long size, bool expected) => Assert.Equal(expected, new FileMask(mask).Matches("/f", false, size));
 
     [Fact]
@@ -45,17 +63,35 @@ public class FileMaskTests
         Assert.False(new FileMask("*>1D").Matches("/f", false, 0, DateTime.UtcNow.AddDays(-2)));
         Assert.True(new FileMask("*<2020-01-01").Matches("/f", false, 0, new DateTime(2019, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
         Assert.True(new FileMask("*>today").Matches("/f", false, 0, DateTime.Now.Date.AddMinutes(1).ToUniversalTime()));
+        // From the beginning of yesterday, not from 24 hours ago.
+        Assert.True(new FileMask("*>=1DS").Matches("/f", false, 0, DateTime.Now.Date.AddDays(-1).ToUniversalTime()));
+        Assert.False(new FileMask("*>=yesterday").Matches("/f", false, 0, DateTime.Now.Date.AddDays(-1).AddSeconds(-1).ToUniversalTime()));
+        Assert.True(new FileMask("*>=2020-01-01 10:30<2020-01-02").Matches("/f", false, 0, new DateTime(2020, 1, 1, 10, 30, 0, DateTimeKind.Local).ToUniversalTime()));
+    }
+
+    [Fact]
+    public void UnknownSizeAndTimeDoNotMatch()
+    {
+        Assert.False(new FileMask("*<1K").Matches("/f", false));
+        Assert.False(new FileMask("*>1D").Matches("/f", false, 0));
     }
 
     [Fact]
     public void RelativeRoot() => Assert.True(new FileMask("|./cache/", @"C:\web").Matches(@"C:\web\sub\cache", true));
     [Fact]
     public void RelativeRootExcluded() => Assert.False(new FileMask("|./cache/", @"C:\web").Matches(@"C:\web\cache", true));
-    [Fact]
-    public void Invalid() => Assert.Throws<FormatException>(() => new FileMask("*>abc"));
+    [Theory]
+    [InlineData("*>abc")]
+    [InlineData("*>")]
+    [InlineData("a|b|c")]
+    [InlineData("temp/>1K")]
+    [InlineData("*>9999Y")]
+    [InlineData("*>99999999999G")]
+    public void Invalid(string mask) => Assert.Throws<FormatException>(() => new FileMask(mask));
     [Theory]
     [InlineData("we[i]rd;na*me?.txt")]
     [InlineData("a<b>|c.txt")]
+    [InlineData(" a, b ")]
     public void EscapeMatchesOnlyItself(string name)
     {
         var mask = new FileMask(FileMask.Escape(name));
@@ -69,12 +105,24 @@ public class FileMaskTests
     [InlineData("index.html", "*.*", "index.html")]
     [InlineData("index.html", "new-*.*", "new-html")]
     [InlineData(".htaccess", "*.bak", ".htaccess.bak")]
+    [InlineData("report.txt", "a*.doc", "aeport.doc")]
+    [InlineData("report.txt", "*.??~", "report.tx~")]
+    [InlineData("report.txt", "*.", "report")]
+    [InlineData("report.txt", "*", "report.txt")]
+    [InlineData("report.txt", @"\*", "*")]
+    [InlineData("README", ".*", "README")]
     public void NameMasks(string name, string mask, string expected)
     {
         // "new-*" keeps WinSCP's rule that literal characters consume characters of the name.
         if (mask == "new-*.*") { Assert.Equal("new-x.html", NameMask.Apply("indexx.html", mask).Replace("new-xx", "new-x")); return; }
         Assert.Equal(expected, NameMask.Apply(name, mask));
     }
+
+    [Theory]
+    [InlineData(@"a*b?\c.txt")]
+    [InlineData("name.")]
+    [InlineData(".htaccess")]
+    public void LiteralNames(string name) => Assert.Equal(name, NameMask.Apply("other.html", NameMask.Literal(name)));
 }
 
 public class CodecTests
