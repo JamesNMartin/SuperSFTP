@@ -1,9 +1,8 @@
-using System.Buffers.Binary;
 using System.Globalization;
 
 namespace SuperSFTP.Core.Config;
 
-/// <summary>Reads and writes the values of settings as scripts, session addresses and WinSCP's INI files have them.</summary>
+/// <summary>Reads and writes the values of settings as scripts and session addresses have them.</summary>
 internal static class RawValue
 {
     /// <summary>Null when the text is neither on nor off.</summary>
@@ -36,12 +35,4 @@ internal static class RawValue
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => (string)value,
     };
-
-    /// <summary>A time as WinSCP stores it: the eight bytes of a floating-point number of days, in hexadecimal digits.</summary>
-    public static double? ReadDays(string text)
-    {
-        if (text.Length != 16 || !text.All(char.IsAsciiHexDigit)) return null;
-        var days = BinaryPrimitives.ReadDoubleLittleEndian(Convert.FromHexString(text));
-        return double.IsFinite(days) ? days : null;
-    }
 }

@@ -1,4 +1,4 @@
-# Compared with WinSCP
+# Features
 
 Works = implemented. The integration tests run the engine against real servers; the windows were tried by hand.
 
@@ -13,30 +13,20 @@ Works = implemented. The integration tests run the engine against real servers; 
 | Synchronization | Both, remote, local; mirror; timestamps; by time, size or checksum; preview; keep up to date |
 | Two-panel window | Tabs, local tabs, tree, thumbnails, filter, file colors, bookmarks, synchronized browsing, command line, custom commands |
 | Explorer window | One panel; files are uploaded from Explorer or with the Upload commands |
-| Terminal | A panel with several terminals, on the server or on this computer. WinSCP has none and starts PuTTY, which works here, too. |
+| Terminal | A panel with several terminals, on the server or on this computer. PuTTY can be started, too. |
 | Editor | Internal and external, several files, upload on save |
-| Encrypted files | AES-256, the same format as WinSCP |
+| Encrypted files | Names and contents, with AES-256; [the format](encrypted-files.md) is documented |
 | Keys | Make, convert, change passphrase and comment, add a certificate (window and `/keygen`), install on a server (window and `/copyid`) |
-| Scripts and command line | WinSCP's script commands and switches, among them `/batchsettings`, `/fingerprintscan`, `/refresh`, `/explore`, `/rawtransfersettings`; XML log |
-| Automation library | `SuperSFTP.Automation`, for .NET and as COM classes, with the classes and members of WinSCP's assembly |
+| Scripts and command line | Script commands and switches, among them `/batchsettings`, `/fingerprintscan`, `/refresh`, `/explore`, `/rawtransfersettings`; XML log |
+| Automation library | `SuperSFTP.Automation`, for .NET and as COM classes |
 | Workarounds for old SSH servers | Old group exchange (found automatically for OpenSSH 2.2, 2.3 and 2.5), long algorithm lists, servers that drop early data, ignore messages |
 | Help | Pages with search, F1 in every window |
-| Import | WinSCP (registry and INI), PuTTY, FileZilla, OpenSSH |
+| Import | PuTTY, FileZilla, OpenSSH |
 | Windows | Setup program, portable folder, links such as `sftp://`, "Send to" menu, notification area, update check |
 | Languages | English, German, French, Spanish; more can be added as files |
 
-## Different
-
-| WinSCP | SuperSFTP |
-| --- | --- |
-| Classic toolbars that can be moved | WinUI 3 commands that can be shown or hidden in groups |
-| Settings in the registry or an INI file | JSON files in `%APPDATA%\SuperSFTP`, or in a `Settings` folder beside the program |
-| COM library loaded into the calling program | A program of its own, `SuperSFTP.Automation.exe`, so 32-bit and 64-bit callers use the same one. Switch it on under Preferences > Integration. |
-| Names `WinSCP.*` for COM and the .NET namespace | Names of its own, so both programs can be installed side by side. Scripts need the names changed. |
-| `/rawconfig` lasts for one run | In the window, the values are saved on exit. In the console they are not. |
-| Console window for commands | "Run Single Commands" runs one command at a time, as in WinSCP. Programs that need a terminal, such as `top`, work in the terminal panel. |
-| Update check asks winscp.net | Asks GitHub for the newest release of SuperSFTP. The address is `UpdateFeed` in `Directory.Build.props`. |
-| Dozens of languages | Four. Script and console output is always English. |
+Settings are JSON files in `%APPDATA%\SuperSFTP`, or in a `Settings` folder beside the program. Script and console output is always
+English.
 
 ## Missing
 
@@ -45,7 +35,7 @@ Works = implemented. The integration tests run the engine against real servers; 
 - The help pages are in English in every language.
 - Dragging or pasting out of the program always copies the server's files; it never moves them.
 
-Resuming transfers does not work over WebDAV, S3 and SCP, nor for encrypted files. WinSCP does not resume over those protocols either.
+Resuming transfers does not work over WebDAV, S3 and SCP, nor for encrypted files.
 
 ## Not verified
 

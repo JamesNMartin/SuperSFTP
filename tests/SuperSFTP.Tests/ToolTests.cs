@@ -40,7 +40,7 @@ public class ToolTests
     }
 
     [Fact]
-    public void RawTransferSettingsUseTheNamesOfWinScp()
+    public void RawTransferSettingsAreSetByName()
     {
         var a = ProgramArguments.Parse(["/ini=nul", "/rawtransfersettings", "PreserveTime=0", "CPSLimit=10240", "Text=rw-r-----", "ExcludeHiddenFiles=1", "/logsize=5*10M"]);
         var config = ProgramArguments.OpenConfig(a);

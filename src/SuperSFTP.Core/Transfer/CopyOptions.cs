@@ -71,7 +71,7 @@ public sealed record CopyOptions
     };
 
     /// <summary>
-    /// Changes one setting as scripts name it, which is as in WinSCP: see https://winscp.net/eng/docs/rawtransfersettings.
+    /// Changes one setting as scripts name it.
     /// False, and nothing changed, when the name is not known or the value not valid.
     /// </summary>
     public bool TrySetRaw(string name, string value)

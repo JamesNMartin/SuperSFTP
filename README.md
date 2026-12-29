@@ -9,15 +9,15 @@ features and two-panel layout. It is not made or endorsed by the WinSCP project.
 - **Transfers:** resume, background queue, speed limit, presets, file masks, text mode, automatic reconnect
 - **Synchronization:** both ways or mirror, with a preview; keep a remote directory up to date; compare directories
 - **Editing:** internal editor or any other, with upload on save
-- **Sites:** folders, workspaces, bookmarks, import from WinSCP, PuTTY, FileZilla and OpenSSH
+- **Sites:** folders, workspaces, bookmarks, import from PuTTY, FileZilla and OpenSSH
 - **Terminal:** a real one below the panels, on the server or on this computer, drawn on the graphics card, with Nerd Font symbols
   and true color for prompts such as Oh My Zsh, Oh My Posh and Starship
 - **Automation:** WinSCP's script language and command line, XML logs, generated scripts and C# code, a library for .NET and COM
 - **Keys:** make and convert SSH keys, install them on a server, SSH certificates, agents, Kerberos
 - **Languages:** English, German, French and Spanish
-- **Security:** host key and certificate checks, stored passwords encrypted for your Windows account or with a master password, encrypted remote files in WinSCP's format
+- **Security:** host key and certificate checks, stored passwords encrypted for your Windows account or with a master password, [encrypted remote files](docs/encrypted-files.md)
 
-[docs/parity.md](docs/parity.md) compares it with WinSCP feature by feature, including what is missing.
+[docs/features.md](docs/features.md) lists what works and what is missing.
 
 ## Build and run
 

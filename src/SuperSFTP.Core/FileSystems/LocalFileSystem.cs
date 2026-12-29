@@ -169,7 +169,7 @@ public sealed class LocalFileSystem : IFileSystem
     public string? GetPublicUrl(string path, TimeSpan validity) => new Uri(path).AbsoluteUri;
     public Task LockAsync(string path, bool locked, CancellationToken ct = default) => throw new FileSystemException("Local files cannot be locked.");
 
-    /// <summary>Replaces characters Windows does not allow, in WinSCP's reversible %XX form.</summary>
+    /// <summary>Replaces characters Windows does not allow, in the reversible %XX form.</summary>
     public static string ToValidName(string name)
     {
         var sb = new StringBuilder(name.Length);

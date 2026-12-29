@@ -34,7 +34,7 @@ The Site Manager keeps everything that is needed to connect: **Ctrl+N** opens it
 - A slash in the name makes folders: `Customers/Example/Web`. Drag sites to move them.
 - **Login** on a folder opens all of its sites, each in a tab.
 - **Tabs, Save Workspace** remembers all open tabs under one name.
-- **Tools, Import Sites** takes sites over from WinSCP, PuTTY, FileZilla and OpenSSH.
+- **Tools, Import Sites** takes sites over from PuTTY, FileZilla and OpenSSH.
 - **Tools, Export/Backup Configuration** writes all sites and settings into one file.
 
 ## Advanced settings
@@ -81,7 +81,7 @@ Saved passwords are encrypted for your Windows account, so another account canno
 
 ## Encrypted files
 
-With a key in **Advanced…**, **Encryption**, names and contents are encrypted with AES-256 before they leave this computer. Keep a copy of the key: without it nobody can read the files. WinSCP uses the same format.
+With a key in **Advanced…**, **Encryption**, names and contents are encrypted with AES-256 before they leave this computer. Keep a copy of the key: without it nobody can read the files. Files that were on the server before stay as they are until you upload them again.
 
 # SSH keys | sshkeys | E8D7
 
@@ -341,4 +341,4 @@ In `%APPDATA%\SuperSFTP`, or in the folder `Settings` beside a portable program.
 
 ## Find out more
 
-The session log says what happened: **Tabs, Session Log**. *Debug* levels in Preferences, **Logging** say more. The log can contain names of files and servers; read it before you give it to somebody. [WinSCP's documentation](https://winscp.net/eng/docs/) explains many things that work the same here.
+The session log says what happened: **Tabs, Session Log**. *Debug* levels in Preferences, **Logging** say more. The log can contain names of files and servers; read it before you give it to somebody.

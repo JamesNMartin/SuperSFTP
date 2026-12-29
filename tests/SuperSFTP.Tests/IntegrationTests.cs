@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using SuperSFTP.Core;
 using SuperSFTP.Core.Config;
 using SuperSFTP.Core.Files;
@@ -679,18 +680,108 @@ public class EncryptedSftpTests : ServerTests
         await using var raw = new Session(data, Config, new TrustAll());
         await raw.ConnectAsync();
         Assert.DoesNotContain(await raw.FileSystem.ListAsync("/home/tester"), i => RemoteDir.EndsWith(i.Name));
-        // A fresh connection finds the file by its plain name, and OpenSSL agrees on the cipher.
-        var names = await raw.FileSystem.ListAsync("/home/tester");
-        var dir = names.Single(n => EncryptedFileSystem.TryDecryptName(n.Name, EncryptedFileSystem.ParseKey(Key), out var p) && RemoteDir.EndsWith(p));
+        var cipher = new FileCipher(Key);
+        var dir = (await raw.FileSystem.ListAsync("/home/tester")).Single(n => cipher.DecryptName(n.Name) is { } p && RemoteDir.EndsWith(p));
         var file = (await raw.FileSystem.ListAsync(dir.FullPath)).Single();
-        Assert.Equal(42, file.Size);
-        var q = RemotePath.ShellQuote(file.FullPath);
-        var openssl = await raw.FileSystem.ExecuteAsync($"iv=$(dd if={q} bs=16 skip=1 count=1 2>/dev/null | od -An -tx1 | tr -d ' \\n'); head -c 6 {q}; tail -c +33 {q} | openssl enc -d -aes-256-ctr -K {Key} -iv $iv", null);
-        Assert.Equal("aesctrtop secret", openssl.Output);
+        Assert.Equal(FileCipher.EncryptedSize(10), file.Size);
+        Assert.Equal("plain.txt", cipher.DecryptName(file.Name));
+        using var content = new MemoryStream();
+        await raw.FileSystem.DownloadAsync(file.FullPath, content, 0);
+        Assert.Equal(-1, content.ToArray().AsSpan().IndexOf("secret"u8));
+        // A fresh connection finds the file by its plain name.
         await using var fresh = await Session.OpenAnotherAsync();
         using var sink = new MemoryStream();
         await fresh.DownloadAsync(RemoteDir + "/plain.txt", sink, 0);
         Assert.Equal("top secret"u8.ToArray(), sink.ToArray());
+    }
+
+    private async Task<string> Read(string path)
+    {
+        using var sink = new MemoryStream();
+        await Fs.DownloadAsync(path, sink, 0);
+        return Encoding.UTF8.GetString(sink.ToArray());
+    }
+
+    [Fact]
+    public async Task WorksBesideFilesThatAreNotEncrypted()
+    {
+        var data = Data;
+        data.EncryptKey = "";
+        await using var raw = new Session(data, Config, new TrustAll());
+        await raw.ConnectAsync();
+        var dir = "/home/tester/mixed" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await raw.FileSystem.CreateDirectoryAsync(dir);
+            foreach (var name in new[] { "old.txt", "stays.txt" }) await raw.FileSystem.UploadAsync(new MemoryStream("open"u8.ToArray()), $"{dir}/{name}", 0, 4);
+            Assert.Equal("open", await Read(dir + "/old.txt"));
+            // Replacing it removes the readable file.
+            await Fs.UploadAsync(new MemoryStream("hidden"u8.ToArray()), dir + "/old.txt", 0, 6);
+            Assert.Equal("hidden", await Read(dir + "/old.txt"));
+            Assert.Null(await raw.FileSystem.StatAsync(dir + "/old.txt"));
+            // Renaming does not encrypt, so the name stays readable, too, and replaces the encrypted file.
+            await Fs.RenameAsync(dir + "/stays.txt", dir + "/old.txt");
+            Assert.Equal("open", await Read(dir + "/old.txt"));
+            Assert.Equal("old.txt", Assert.Single(await raw.FileSystem.ListAsync(dir)).Name);
+            Assert.False(Assert.Single(await Fs.ListAsync(dir)).Encrypted);
+            // Another connection does not know yet that the directory changed.
+            await raw.FileSystem.DeleteAsync((await raw.FileSystem.StatAsync(dir + "/old.txt"))!);
+            Assert.Null(await Fs.StatAsync(dir + "/old.txt"));
+            var error = await Assert.ThrowsAsync<RemoteFileNotFoundException>(() => Read(dir + "/old.txt"));
+            Assert.Contains("old.txt", error.Message);
+        }
+        finally { await raw.FileSystem.ExecuteAsync("rm -rf " + RemotePath.ShellQuote(dir), null); }
+    }
+
+    /// <summary>The protocols read and write streams in different ways, and some need the exact length before.</summary>
+    [Theory]
+    [InlineData(FileProtocol.Sftp, 2222, "/home/tester")]
+    [InlineData(FileProtocol.Scp, 2222, "/home/tester")]
+    [InlineData(FileProtocol.Ftp, 2121, "/home/tester")]
+    [InlineData(FileProtocol.WebDav, 8088, "")]
+    [InlineData(FileProtocol.S3, 9100, "/ssftp-encrypted")]
+    public async Task EveryProtocolCarriesIt(FileProtocol protocol, int port, string place)
+    {
+        var data = Data;
+        (data.FSProtocol, data.PortNumber) = (protocol, port);
+        if (protocol == FileProtocol.S3) (data.UserName, data.Password, data.S3UrlStyle) = ("testkey", "testsecret", 1);
+        await using var session = new Session(data, Config, new TrustAll());
+        await session.ConnectAsync();
+        var fs = session.FileSystem;
+        // Buckets keep their names.
+        if (protocol == FileProtocol.S3 && (await fs.ListAsync("/")).All(b => b.Name != place[1..])) await fs.CreateDirectoryAsync(place);
+        if (protocol == FileProtocol.Ftp && await fs.StatAsync(place) == null) place = session.HomeDirectory.TrimEnd('/');
+        var dir = $"{place}/enc {Guid.NewGuid():N}";
+        await fs.CreateDirectoryAsync(dir);
+        foreach (var size in new[] { 0, 1, 65536, 9_000_000 })
+        {
+            var content = RandomNumberGenerator.GetBytes(size);
+            await fs.UploadAsync(new MemoryStream(content), $"{dir}/f {size}.bin", 0, size);
+            Assert.Equal(size, (await fs.StatAsync($"{dir}/f {size}.bin"))!.Size);
+            await fs.RenameAsync($"{dir}/f {size}.bin", $"{dir}/é{size}");
+            using var sink = new MemoryStream();
+            await fs.DownloadAsync($"{dir}/é{size}", sink, 0);
+            Assert.True(content.AsSpan().SequenceEqual(sink.ToArray()));
+        }
+        var items = await fs.ListAsync(dir);
+        Assert.Equal([0, 1, 65536, 9_000_000], items.Select(i => i.Size).Order());
+        Assert.All(items, i => Assert.True(i.Encrypted && i.Name.StartsWith('é')));
+        foreach (var item in items) await fs.DeleteAsync(item);
+        await fs.DeleteAsync((await fs.StatAsync(dir))!);
+        Assert.Null(await fs.StatAsync(dir));
+    }
+
+    [Fact]
+    public async Task LinksAndRenamedDirectories()
+    {
+        await Fs.CreateDirectoryAsync(RemoteDir + "/a");
+        await Fs.UploadAsync(new MemoryStream("x"u8.ToArray()), RemoteDir + "/a/f.txt", 0, 1);
+        await Fs.CreateLinkAsync(RemoteDir + "/link", "a/f.txt", symbolic: true);
+        Assert.Equal("x", await Read(RemoteDir + "/link"));
+        Assert.Equal("a/f.txt", (await Fs.ListAsync(RemoteDir)).Single(i => i.Name == "link").LinkTarget);
+        await Fs.RenameAsync(RemoteDir + "/a", RemoteDir + "/b");
+        Assert.Equal("x", await Read(RemoteDir + "/b/f.txt"));
+        Assert.Null(await Fs.StatAsync(RemoteDir + "/a/f.txt"));
     }
 }
 
