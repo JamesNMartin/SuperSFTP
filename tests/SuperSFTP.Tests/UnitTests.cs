@@ -407,3 +407,118 @@ public sealed class ConfigTests : IDisposable
         Assert.Equal(("Dir/N", "pw", FileProtocol.Sftp, "/home/www"), (site.Name, site.Password, site.FSProtocol, site.RemoteDirectory));
     }
 }
+
+public class SiteSettingsTests
+{
+    [Theory]
+    [InlineData("Compression", "on", true)]
+    [InlineData("compression", "0", false)]
+    [InlineData("TryAgent", "no", false)]
+    [InlineData("FSProtocol", "5", FileProtocol.Ftp)]
+    [InlineData("ProxyMethod", "socks5", ProxyKind.Socks5)]
+    [InlineData("FtpUseMlsd", "auto", AutoSwitch.Auto)]
+    [InlineData("FtpUseMlsd", "off", AutoSwitch.Off)]
+    [InlineData("TimeDifference", "1.5", 1.5)]
+    [InlineData("TimeDifference", "555555555555A5BF", -1.0)]
+    public void ReadsValues(string name, string value, object expected)
+    {
+        var site = new SessionData();
+        Assert.True(site.TrySetRaw(name, value));
+        Assert.Equal(expected, typeof(SessionData).GetProperty(name, System.Reflection.BindingFlags.IgnoreCase | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)!.GetValue(site));
+    }
+
+    [Theory]
+    [InlineData("Name", "x")]
+    [InlineData("Compression", "maybe")]
+    [InlineData("FSProtocol", "3")]
+    [InlineData("PortNumber", "70000")]
+    [InlineData("Timeout", "soon")]
+    [InlineData("TimeDifference", "NaN")]
+    [InlineData("Nonsense", "1")]
+    public void RefusesValues(string name, string value)
+    {
+        var site = new SessionData();
+        Assert.False(site.TrySetRaw(name, value));
+        Assert.Empty(site.GetRawSettings(includeSecrets: true));
+    }
+
+    [Fact]
+    public void TheWordsForUtf8MeanWhatTheNumbersMean()
+    {
+        var (word, number) = (new SessionData(), new SessionData());
+        Assert.True(word.TrySetRaw("Utf", "on") && number.TrySetRaw("Utf", "1"));
+        Assert.Equal(number.Utf, word.Utf);
+    }
+
+    [Fact]
+    public void RawSettingsLeaveOutSecretsAndComeBack()
+    {
+        var site = new SessionData { HostName = "h", Password = "p", ProxyPassword = "q", Timeout = 20, TryAgent = false, FtpHost = AutoSwitch.On };
+        Assert.DoesNotContain(site.GetRawSettings(), s => s.Value is "p" or "q");
+        var copy = new SessionData();
+        foreach (var (name, value) in site.GetRawSettings(includeSecrets: true)) Assert.True(copy.TrySetRaw(name, value));
+        Assert.Equal(site.GetRawSettings(true), copy.GetRawSettings(true));
+    }
+
+    [Theory]
+    [InlineData("sftp://h:abc/")]
+    [InlineData("sftp://h:70000/")]
+    [InlineData("gopher://h/")]
+    [InlineData("sftp://")]
+    public void RefusesAddresses(string address) => Assert.Throws<FormatException>(() => SessionUrl.Parse(address));
+
+    [Theory]
+    [InlineData("https://s3.amazonaws.com/", FileProtocol.S3)]
+    [InlineData("https://b.s3.amazonaws.com/", FileProtocol.S3)]
+    [InlineData("https://n.compat.objectstorage.eu.oraclecloud.com/", FileProtocol.S3)]
+    [InlineData("https://others3.amazonaws.com/", FileProtocol.WebDav)]
+    [InlineData("sftp:u@h", FileProtocol.Sftp)]
+    public void FindsTheProtocol(string address, FileProtocol expected) => Assert.Equal(expected, SessionUrl.Parse(address).Session.FSProtocol);
+
+    [Fact]
+    public void FileNamesInAddressesHaveNoSlash()
+    {
+        var result = SessionUrl.Parse("sftp://h/a/..%2F..%2Fevil");
+        Assert.Equal("evil", result.FileName);
+        Assert.Equal("/a/../../", result.Session.RemoteDirectory);
+    }
+
+    [Theory]
+    [InlineData("ssh-ed25519 255 SHA256:AAAAAAAAAAAAAAAAAAAAA+AAAAAAAAAAAAA/AAAAAAA=")]
+    [InlineData("00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff")]
+    public void FingerprintsComeBack(string key)
+    {
+        var address = SessionUrl.Format(new() { HostName = "h", UserName = "u", SshHostKey = key }, hostKey: true);
+        Assert.True(ConnectionContext.Same(SessionUrl.Parse(address).Session.SshHostKey, key));
+    }
+
+    private static List<SessionData> Import(string text, Func<string, List<SessionData>> read)
+    {
+        var file = Path.GetTempFileName();
+        try { File.WriteAllText(file, text); return read(file); }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void WinScpSitesWithoutAPortGetTheUsualOne()
+    {
+        var sites = Import("[Sessions\\Work/My%20Site]\nHostName=h\nFSProtocol=5\nFtps=1\nPublicKeyFile=C:%5Ck.ppk\n[Sessions\\w/0000]\nHostName=x\nIsWorkspace=1\n[Other]\nHostName=y\n", Importers.FromWinScpIni);
+        var site = Assert.Single(sites);
+        Assert.Equal(("Work/My Site", 990, "C:\\k.ppk"), (site.Name, site.PortNumber, site.PublicKeyFile));
+    }
+
+    [Fact]
+    public void FileZillaDirectoriesMayHaveSpaces()
+    {
+        var sites = Import("<FileZilla3><Servers><Server><Host>h</Host><Protocol>1</Protocol><Name>n</Name><RemoteDir>1 0 7 my docs 1 x</RemoteDir></Server></Servers></FileZilla3>", Importers.FromFileZilla);
+        Assert.Equal("/my docs/x", Assert.Single(sites).RemoteDirectory);
+    }
+
+    [Fact]
+    public void OpenSshCommentsNegationAndJumps()
+    {
+        var sites = Import("Host a.net b.net # c\n  ProxyJump jump,far\nHost jump\n  HostName 10.0.0.9\n  User=jj\nHost *.net !b.net\n  User nn\n", Importers.FromOpenSshConfig);
+        Assert.Equal(["a.net", "b.net", "jump"], sites.Select(s => s.HostName == "10.0.0.9" ? "jump" : s.HostName));
+        Assert.Equal(("nn", "", true, "10.0.0.9", "jj"), (sites[0].UserName, sites[1].UserName, sites[0].Tunnel, sites[0].TunnelHostName, sites[0].TunnelUserName));
+    }
+}

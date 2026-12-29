@@ -112,7 +112,7 @@ public sealed record CopyOptions
 
         bool Switch(Action<bool> set)
         {
-            bool? on = value.ToUpperInvariant() switch { "ON" or "1" or "YES" or "TRUE" => true, "OFF" or "0" or "NO" or "FALSE" => false, _ => null };
+            var on = RawValue.ReadSwitch(value);
             if (on is { } v) set(v);
             return on != null;
         }

@@ -1,85 +1,77 @@
-using System.Globalization;
+using System.Net;
 using System.Reflection;
 using System.Text.Json.Serialization;
 
 namespace SuperSFTP.Core.Config;
 
-// Numeric values match WinSCP's INI format, so raw settings and imports need no translation.
+// The numbers of these types are in the stored sites and in scripts. They must stay.
+
 public enum FileProtocol { Scp = 0, Sftp = 1, SftpOnly = 2, Ftp = 5, WebDav = 6, S3 = 7 }
+
+/// <summary>For WebDAV and S3, anything but <see cref="None"/> means HTTPS.</summary>
 public enum TlsMode { None = 0, Implicit = 1, ExplicitSsl = 2, ExplicitTls = 3 }
+
 public enum ProxyKind { None = 0, Socks4 = 1, Socks5 = 2, Http = 3, Telnet = 4, Command = 5 }
-public enum AutoSwitch { On = 0, Off = 1, Auto = 2 }
-/// <summary>As PuTTY and WinSCP store the workarounds for servers; the numbers differ from those of <see cref="AutoSwitch"/>.</summary>
-public enum Workaround { Auto = 0, Off = 1, On = 2 }
+
 public enum IpFamily { Auto = 0, IPv4 = 1, IPv6 = 2 }
+
 public enum PingKind { Off = 0, NullPacket = 1, DummyCommand = 2 }
 
-/// <summary>Marks values that are encrypted at rest and left out of exports unless asked for.</summary>
+public enum AutoSwitch { On = 0, Off = 1, Auto = 2 }
+
+/// <summary>Whether to work around a mistake of the server. PuTTY counts these differently from <see cref="AutoSwitch"/>.</summary>
+public enum Workaround { Auto = 0, Off = 1, On = 2 }
+
+/// <summary>Marks what is encrypted when it is stored, and left out unless it is asked for.</summary>
 [AttributeUsage(AttributeTargets.Property)]
-public sealed class SecretAttribute : Attribute;
+internal sealed class SecretAttribute : Attribute;
 
 /// <summary>
-/// Everything needed to open a session. Property names equal WinSCP's INI keys, which is what makes
-/// <c>-rawsettings</c>, <c>x-name</c> URL parameters and WinSCP.ini import work by reflection.
+/// A site: where to connect, and how. The properties have the names that scripts and session addresses use for them, which are
+/// those of https://winscp.net/eng/docs/rawsettings, so that they can be set by name.
 /// </summary>
+/// <remarks>Stored sites leave out what has its default value. Another default would therefore change the sites that people have.</remarks>
 public sealed class SessionData
 {
-    /// <summary>Site name, with folders separated by '/'. Empty for ad-hoc sessions.</summary>
+    // The site
+    /// <summary>With the folders that it is in: <c>Work/Web server</c>.</summary>
     public string Name { get; set; } = "";
+    public string Note { get; set; } = "";
+    public int Color { get; set; }
 
+    // The server
     public FileProtocol FSProtocol { get; set; } = FileProtocol.Sftp;
+    public TlsMode Ftps { get; set; }
     public string HostName { get; set; } = "";
     public int PortNumber { get; set; } = 22;
     public string UserName { get; set; } = "";
     [Secret] public string Password { get; set; } = "";
-    public TlsMode Ftps { get; set; }
-    /// <summary>Sent when the server demands a password change; never stored.</summary>
-    [JsonIgnore, Secret] public string NewPassword { get; set; } = "";
-    public string Note { get; set; } = "";
-    /// <summary>0xRRGGBB, or 0 for none.</summary>
-    public int Color { get; set; }
+    /// <summary>What to change the password to when connecting. Never stored.</summary>
+    [Secret, JsonIgnore] public string NewPassword { get; set; } = "";
+    /// <summary>Fingerprints of host keys or certificates to accept, one in each line.</summary>
+    public string SshHostKey { get; set; } = "";
 
-    // Connection
+    // The connection
+    /// <summary>In seconds, like the intervals.</summary>
     public int Timeout { get; set; } = 15;
-    public int PingInterval { get; set; } = 30;
     public PingKind PingType { get; set; }
+    public int PingInterval { get; set; } = 30;
+    public int FtpPingType { get; set; } = 2;
+    public int FtpPingInterval { get; set; } = 30;
     public IpFamily AddressFamily { get; set; }
+
+    // Proxy
     public ProxyKind ProxyMethod { get; set; }
     public string ProxyHost { get; set; } = "";
     public int ProxyPort { get; set; } = 80;
     public string ProxyUsername { get; set; } = "";
     [Secret] public string ProxyPassword { get; set; } = "";
-    public string ProxyTelnetCommand { get; set; } = "connect %host %port\\n";
+    public string ProxyTelnetCommand { get; set; } = @"connect %host %port\n";
     public string ProxyLocalCommand { get; set; } = "";
+    /// <summary>Also uses the proxy for servers on this computer.</summary>
     public bool ProxyLocalhost { get; set; }
 
-    /// <summary>The proxy to use for a host: none for this computer, unless the session asks for it.</summary>
-    public ProxyKind ProxyFor(string host) => !ProxyLocalhost && host is "127.0.0.1" or "localhost" or "::1" ? ProxyKind.None : ProxyMethod;
-
-    // SSH
-    public bool Compression { get; set; }
-    public string Cipher { get; set; } = "aes,chacha20,aesgcm,WARN,3des";
-    public string KEX { get; set; } = "";
-    public string SshHostKey { get; set; } = "";
-    public bool TryAgent { get; set; } = true;
-    public bool AgentFwd { get; set; }
-    public bool AuthGSSAPI { get; set; } = true;
-    public bool GSSAPIFwdTGT { get; set; }
-    public bool AuthKI { get; set; } = true;
-    public bool AuthKIPassword { get; set; } = true;
-    public string PublicKeyFile { get; set; } = "";
-    public string DetachedCertificate { get; set; } = "";
-    [Secret] public string Passphrase { get; set; } = "";
-    public Workaround BugOldGex2 { get; set; }
-    public Workaround BugFilterKexinit { get; set; }
-    public Workaround BugDropStart { get; set; }
-    public Workaround BugIgnore2 { get; set; }
-    /// <summary>
-    /// Workarounds of WinSCP that need nothing here: the SSH library never does what they avoid, or they are about
-    /// servers from before 2002. They are accepted, so that scripts and sites that set them work.
-    /// </summary>
-    private static readonly HashSet<string> NeedlessWorkarounds = new(StringComparer.OrdinalIgnoreCase)
-        { "BugIgnore1", "BugPlainPW1", "BugRSA1", "BugHMAC2", "BugDeriveKey2", "BugRSAPad2", "BugPKSessID2", "BugRekey2", "BugMaxPkt2", "BugWinAdj", "BugChanReq", "BugRSASHA2CertUserauth" };
+    // Tunnel
     public bool Tunnel { get; set; }
     public string TunnelHostName { get; set; } = "";
     public int TunnelPortNumber { get; set; } = 22;
@@ -87,15 +79,39 @@ public sealed class SessionData
     [Secret] public string TunnelPassword { get; set; } = "";
     public string TunnelPublicKeyFile { get; set; } = "";
     [Secret] public string TunnelPassphrase { get; set; } = "";
-    public int TunnelLocalPortNumber { get; set; }
     public string TunnelHostKey { get; set; } = "";
+    /// <summary>0 takes any free port.</summary>
+    public int TunnelLocalPortNumber { get; set; }
 
-    // Directories and environment
+    // SSH
+    public bool Compression { get; set; }
+    /// <summary>Best first. What stands after WARN is not used.</summary>
+    public string Cipher { get; set; } = "aes,chacha20,aesgcm,WARN,3des";
+    public string KEX { get; set; } = "";
+    public Workaround BugOldGex2 { get; set; }
+    public Workaround BugFilterKexinit { get; set; }
+    public Workaround BugDropStart { get; set; }
+    public Workaround BugIgnore2 { get; set; }
+
+    // Login
+    public bool TryAgent { get; set; } = true;
+    public bool AgentFwd { get; set; }
+    public string PublicKeyFile { get; set; } = "";
+    public string DetachedCertificate { get; set; } = "";
+    [Secret] public string Passphrase { get; set; } = "";
+    public bool AuthKI { get; set; } = true;
+    /// <summary>Answers the first question of the server with the password.</summary>
+    public bool AuthKIPassword { get; set; } = true;
+    public bool AuthGSSAPI { get; set; } = true;
+    public bool GSSAPIFwdTGT { get; set; }
+
+    // Directories
     public string LocalDirectory { get; set; } = "";
     public string RemoteDirectory { get; set; } = "";
-    /// <summary>Set for local-only tabs: the directory shown in the right panel.</summary>
+    /// <summary>For a tab with two directories of this computer: the second one.</summary>
     public string OtherLocalDirectory { get; set; } = "";
     public bool SynchronizeBrowsing { get; set; }
+    /// <summary>Remembers the last directories.</summary>
     public bool UpdateDirectories { get; set; } = true;
     public bool CacheDirectories { get; set; } = true;
     public bool ResolveSymlinks { get; set; } = true;
@@ -103,15 +119,18 @@ public sealed class SessionData
     public bool DeleteToRecycleBin { get; set; }
     public bool OverwrittenToRecycleBin { get; set; }
     public string RecycleBinPath { get; set; } = "";
-    /// <summary>0 = LF, 1 = CRLF.</summary>
+
+    // The server's ways
+    /// <summary>0 for LF and 1 for CR LF.</summary>
     public int EOLType { get; set; }
-    /// <summary>WinSCP's inverted "not UTF-8" switch: Off means UTF-8 is forced.</summary>
+    /// <summary>On when names are not in UTF-8.</summary>
     public AutoSwitch Utf { get; set; } = AutoSwitch.Auto;
-    /// <summary>Hours added to listed times, for servers that report the wrong zone.</summary>
+    /// <summary>In hours, added to the times that the server says.</summary>
     public double TimeDifference { get; set; }
+    /// <summary>Encrypts files with this key before they are sent.</summary>
     [Secret] public string EncryptKey { get; set; } = "";
 
-    // SFTP / SCP
+    // SFTP and SCP
     public string SftpServer { get; set; } = "";
     public bool UsePosixRename { get; set; }
     public string Shell { get; set; } = "";
@@ -129,32 +148,34 @@ public sealed class SessionData
     public AutoSwitch FtpListAll { get; set; } = AutoSwitch.Auto;
     public AutoSwitch FtpHost { get; set; } = AutoSwitch.Auto;
     public string FtpAccount { get; set; } = "";
-    public int FtpPingInterval { get; set; } = 30;
-    public int FtpPingType { get; set; } = 2;
+    /// <summary>One in each line.</summary>
     public string PostLoginCommands { get; set; } = "";
+
+    // TLS
+    /// <summary>10 is TLS 1.0, 13 is TLS 1.3.</summary>
     public int MinTlsVersion { get; set; } = 12;
     public int MaxTlsVersion { get; set; } = 13;
     public string TlsCertificateFile { get; set; } = "";
 
-    // S3
+    // S3 and WebDAV
     public string S3DefaultRegion { get; set; } = "";
     [Secret] public string S3SessionToken { get; set; } = "";
     public string S3RoleArn { get; set; } = "";
     public string S3RoleSessionName { get; set; } = "";
     public string S3Profile { get; set; } = "";
-    /// <summary>0 = virtual host, 1 = path.</summary>
+    /// <summary>0 puts the bucket into the host name and 1 into the path.</summary>
     public int S3UrlStyle { get; set; }
     public bool S3CredentialsEnv { get; set; }
     public bool S3RequesterPays { get; set; }
-
-    // WebDAV
     public bool WebDavLiberalEscaping { get; set; }
     public bool WebDavCrossDomainRedirects { get; set; }
 
-    [JsonIgnore] public string SiteName => Name.Length > 0 ? Name[(Name.LastIndexOf('/') + 1)..] : "";
-    [JsonIgnore] public string Folder => Name.LastIndexOf('/') is >= 0 and var i ? Name[..i] : "";
+    /// <summary>The name without folders.</summary>
+    [JsonIgnore] public string SiteName => Name[(Name.LastIndexOf('/') + 1)..];
+    [JsonIgnore] public string Folder => Name.LastIndexOf('/') is > 0 and var end ? Name[..end] : "";
     [JsonIgnore] public string DisplayName => Name.Length > 0 ? SiteName : UserName.Length > 0 ? $"{UserName}@{HostName}" : HostName;
     [JsonIgnore] public bool IsSsh => FSProtocol is FileProtocol.Scp or FileProtocol.Sftp or FileProtocol.SftpOnly;
+    /// <summary>A tab without a server.</summary>
     [JsonIgnore] public bool IsLocal => HostName.Length == 0 && OtherLocalDirectory.Length > 0;
     [JsonIgnore] public bool CanConnect => HostName.Length > 0;
     [JsonIgnore] public int DefaultPort => GetDefaultPort(FSProtocol, Ftps);
@@ -166,46 +187,65 @@ public sealed class SessionData
         _ => 22,
     };
 
+    /// <summary>The proxy to use for a host.</summary>
+    public ProxyKind ProxyFor(string host)
+    {
+        var here = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address));
+        return here && !ProxyLocalhost ? ProxyKind.None : ProxyMethod;
+    }
+
     public SessionData Clone() => (SessionData)MemberwiseClone();
 
-    private static readonly PropertyInfo[] Settings =
-        [.. typeof(SessionData).GetProperties().Where(p => p.CanWrite && p.Name != nameof(Name))];
-    private static readonly Dictionary<string, PropertyInfo> SettingsByName =
-        Settings.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+    private static readonly PropertyInfo[] Settings = [.. typeof(SessionData).GetProperties().Where(p => p.CanWrite)];
+    private static readonly Dictionary<string, PropertyInfo> ByName = Settings.Where(p => p.Name != nameof(Name)).ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
 
-    internal static IEnumerable<PropertyInfo> SecretProperties => Settings.Where(p => p.GetCustomAttribute<SecretAttribute>() != null);
-    internal static bool IsSecret(string name) => SettingsByName.TryGetValue(name, out var p) && p.GetCustomAttribute<SecretAttribute>() != null;
+    internal static IReadOnlyList<PropertyInfo> SecretProperties { get; } = [.. Settings.Where(p => p.IsDefined(typeof(SecretAttribute)))];
+    internal static bool IsSecret(string name) => ByName.TryGetValue(name, out var property) && SecretProperties.Contains(property);
 
-    /// <summary>Applies one INI-style value. Returns false for unknown names or unparsable values.</summary>
+    /// <summary>Other names for settings, from WinSCP's documentation.</summary>
+    private static readonly Dictionary<string, string> OtherNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["PingIntervalSecs"] = nameof(PingInterval),
+        ["EncryptKeyPlain"] = nameof(EncryptKey),
+        ["TunnelPasswordPlain"] = nameof(TunnelPassword),
+    };
+
+    /// <summary>
+    /// Workarounds that PuTTY and WinSCP know and that need nothing here, since the SSH library does not do what they avoid.
+    /// Scripts may still set them.
+    /// </summary>
+    private static readonly HashSet<string> Needless = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "BugIgnore1", "BugPlainPW1", "BugRSA1", "BugChanReq", "BugDeriveKey2", "BugHMAC2", "BugMaxPkt2", "BugPKSessID2", "BugRekey2", "BugRSAPad2", "BugWinAdj",
+    };
+
+    /// <summary>Changes one setting by its name. False, and nothing changed, when the name is not known or the value not valid.</summary>
     public bool TrySetRaw(string name, string value)
     {
-        if (!SettingsByName.TryGetValue(name, out var p)) return NeedlessWorkarounds.Contains(name) && int.TryParse(value, out _);
-        object? parsed;
-        if (p.PropertyType == typeof(string)) parsed = value;
-        else if (p.PropertyType == typeof(bool)) parsed = value.Trim() is not ("0" or "" or "false" or "off");
-        else if (p.PropertyType == typeof(double)) parsed = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
-        else if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) parsed = null;
-        else parsed = p.PropertyType.IsEnum ? Enum.IsDefined(p.PropertyType, i) ? Enum.ToObject(p.PropertyType, i) : null : i;
-        if (parsed == null) return false;
-        p.SetValue(this, parsed);
+        if (Needless.Contains(name)) return RawValue.Read(typeof(Workaround), value) != null;
+        if (!ByName.TryGetValue(OtherNames.GetValueOrDefault(name, name), out var property)) return false;
+        object? read;
+        if (property.Name == nameof(TimeDifference) && RawValue.ReadDays(value) is { } days) read = Math.Round(days * 24, 6);
+        else if (property.Name == nameof(ProxyMethod) && Array.FindIndex(ProxyNames, n => n.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase)) is >= 0 and var kind) read = (ProxyKind)kind;
+        // Its numbers are those of WinSCP, where 1 is UTF-8. The words mean UTF-8, too, but the property means the opposite.
+        else if (property.Name == nameof(Utf) && !int.TryParse(value, out _) && RawValue.ReadSwitch(value) is { } utf8) read = utf8 ? AutoSwitch.Off : AutoSwitch.On;
+        else read = RawValue.Read(property.PropertyType, value);
+        if (read == null || (read is int port && property.Name.EndsWith("PortNumber", StringComparison.Ordinal) && port is < 0 or > 65535)) return false;
+        property.SetValue(this, read);
         return true;
     }
 
-    /// <summary>Settings that differ from the defaults, in INI form.</summary>
+    private static readonly string[] ProxyNames = ["None", "SOCKS4", "SOCKS5", "HTTP", "Telnet", "Cmd"];
+
+    /// <summary>What differs from the defaults, for <see cref="TrySetRaw"/>.</summary>
     public IEnumerable<KeyValuePair<string, string>> GetRawSettings(bool includeSecrets = false)
     {
         var defaults = new SessionData();
-        foreach (var p in Settings)
+        foreach (var property in ByName.Values)
         {
-            var value = p.GetValue(this);
-            if (Equals(value, p.GetValue(defaults)) || (!includeSecrets && p.GetCustomAttribute<SecretAttribute>() != null)) continue;
-            yield return new(p.Name, value switch
-            {
-                bool b => b ? "1" : "0",
-                Enum e => Convert.ToInt32(e, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
-                IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
-                _ => (string)value!,
-            });
+            if (!includeSecrets && SecretProperties.Contains(property)) continue;
+            var value = property.GetValue(this);
+            if (value != null && !value.Equals(property.GetValue(defaults))) yield return new(property.Name, RawValue.Write(value));
         }
     }
 }
