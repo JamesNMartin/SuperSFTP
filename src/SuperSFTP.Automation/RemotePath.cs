@@ -1,74 +1,82 @@
 using System.Runtime.InteropServices;
 using SuperSFTP.Core.Files;
+using Paths = SuperSFTP.Core.Files.RemotePath;
 
 namespace SuperSFTP.Automation;
 
-/// <summary>Works with remote paths as text. No session is needed.</summary>
-public static class RemotePath
+/// <summary>Works with paths on the server as text, and says which local path belongs to which remote one.</summary>
+[ComVisible(true), ProgId("SuperSFTP.RemotePath"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A05")]
+public sealed class RemotePath
 {
-    /// <summary>Makes a mask that matches only this very path.</summary>
-    public static string EscapeFileMask(string fileMask)
-    {
-        ArgumentNullException.ThrowIfNull(fileMask);
-        var cut = fileMask.LastIndexOf('/') + 1;
-        return fileMask[..cut] + fileMask[cut..].Replace("[", "[[]").Replace("*", "[*]").Replace("?", "[?]").Replace("<", "<<").Replace(">", ">>");
-    }
-
-    /// <summary>Makes an operation mask that gives this very name.</summary>
-    public static string EscapeOperationMask(string operationMask)
-    {
-        ArgumentNullException.ThrowIfNull(operationMask);
-        var cut = operationMask.LastIndexOf('/') + 1;
-        return operationMask[..cut] + NameMask.Literal(operationMask[cut..]);
-    }
-
+    /// <summary>Puts a slash between the paths. When the second begins with one, it is the result.</summary>
     public static string Combine(string path1, string path2)
     {
         ArgumentNullException.ThrowIfNull(path1);
         ArgumentNullException.ThrowIfNull(path2);
-        return path2.StartsWith('/') ? path2 : path1 + (path1.Length == 0 || path2.Length == 0 || path1.EndsWith('/') ? "" : "/") + path2;
+        if (path1.Length == 0 || path2.StartsWith('/')) return path2;
+        return path2.Length == 0 ? path1 : AddDirectorySeparator(path1) + path2;
     }
 
-    public static string TranslateRemotePathToLocal(string remotePath, string remoteRoot, string localRoot) => Translate(remotePath, remoteRoot, '/', localRoot, '\\');
-    public static string TranslateLocalPathToRemote(string localPath, string localRoot, string remoteRoot) => Translate(localPath, localRoot, '\\', remoteRoot, '/');
-
-    private static string Translate(string path, string root, char separator, string otherRoot, char otherSeparator)
+    /// <summary>Adds a slash at the end when there is none.</summary>
+    public static string AddDirectorySeparator(string path)
     {
-        ArgumentNullException.ThrowIfNull(path);
-        ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(otherRoot);
-        static string End(string p, char s) => p.Length > 0 && !p.EndsWith(s) ? p + s : p;
-        (root, otherRoot) = (End(root, separator), End(otherRoot, otherSeparator));
-        if (End(path, separator) == root) return otherRoot;
-        if (!path.StartsWith(root, separator == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) throw new InvalidOperationException($"{path} does not start with {root}");
-        return otherRoot + path[root.Length..].TrimStart(separator).Replace(separator, otherSeparator);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return path.EndsWith('/') ? path : path + "/";
     }
 
-    /// <summary>Null for the root, and empty for a name without a directory.</summary>
+    /// <summary>What stands before the last slash: null for the root, and empty when there is no slash.</summary>
     public static string? GetDirectoryName(string? path)
     {
         if (path == null) return null;
         if (path.Length == 0) throw new ArgumentException("The path is empty.", nameof(path));
-        var cut = path.LastIndexOf('/');
-        return cut < 0 ? "" : cut > 0 ? path[..cut] : path.Length == 1 ? null : "/";
+        if (path.Trim('/').Length == 0) return null;
+        var slash = path.LastIndexOf('/');
+        return slash < 0 ? "" : path[..slash].TrimEnd('/') is { Length: > 0 } directory ? directory : "/";
     }
 
+    /// <summary>What stands after the last slash.</summary>
     public static string? GetFileName(string? path) => path?[(path.LastIndexOf('/') + 1)..];
 
-    public static string AddDirectorySeparator(string path) =>
-        string.IsNullOrEmpty(path) ? throw new ArgumentException("The path is empty.", nameof(path)) : path.EndsWith('/') ? path : path + "/";
-}
+    /// <summary>Makes a mask that fits this file only, for <see cref="TransferOptions.FileMask"/> and for methods that take a path with a mask.</summary>
+    public static string EscapeFileMask(string fileMask)
+    {
+        ArgumentNullException.ThrowIfNull(fileMask);
+        var name = fileMask.LastIndexOf('/') + 1;
+        return fileMask[..name] + FileMask.Escape(fileMask[name..]);
+    }
 
-/// <summary>The same for scripts, which cannot call static methods.</summary>
-[Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A05"), ProgId("SuperSFTP.RemotePath")]
-public sealed class RemotePathObject
-{
-    public string EscapeFileMask(string fileMask) => RemotePath.EscapeFileMask(fileMask);
-    public string EscapeOperationMask(string operationMask) => RemotePath.EscapeOperationMask(operationMask);
-    public string Combine(string path1, string path2) => RemotePath.Combine(path1, path2);
-    public string TranslateRemotePathToLocal(string remotePath, string remoteRoot, string localRoot) => RemotePath.TranslateRemotePathToLocal(remotePath, remoteRoot, localRoot);
-    public string TranslateLocalPathToRemote(string localPath, string localRoot, string remoteRoot) => RemotePath.TranslateLocalPathToRemote(localPath, localRoot, remoteRoot);
-    public string? GetDirectoryName(string? path) => RemotePath.GetDirectoryName(path);
-    public string? GetFileName(string? path) => RemotePath.GetFileName(path);
-    public string AddDirectorySeparator(string path) => RemotePath.AddDirectorySeparator(path);
+    /// <summary>Makes a target path that gives exactly this name.</summary>
+    public static string EscapeOperationMask(string operationMask)
+    {
+        ArgumentNullException.ThrowIfNull(operationMask);
+        var name = operationMask.LastIndexOf('/') + 1;
+        return operationMask[..name] + NameMask.Literal(operationMask[name..]);
+    }
+
+    /// <summary>The local path that lies below the local root as the remote path does below the remote root.</summary>
+    /// <exception cref="InvalidOperationException">The path is not below the root.</exception>
+    public static string TranslateRemotePathToLocal(string remotePath, string remoteRoot, string localRoot)
+    {
+        ArgumentNullException.ThrowIfNull(remotePath);
+        ArgumentNullException.ThrowIfNull(remoteRoot);
+        ArgumentNullException.ThrowIfNull(localRoot);
+        if (!Paths.IsSameOrUnder(remotePath, remoteRoot)) throw new InvalidOperationException($"The path '{remotePath}' is not under the root path '{remoteRoot}'.");
+        var rest = remotePath[Math.Min(remotePath.Length, remoteRoot.TrimEnd('/').Length)..].TrimStart('/');
+        return localRoot.TrimEnd('\\') + "\\" + rest.Replace('/', '\\');
+    }
+
+    /// <summary>The remote path that lies below the remote root as the local path does below the local root.</summary>
+    /// <exception cref="InvalidOperationException">The path is not below the root.</exception>
+    public static string TranslateLocalPathToRemote(string localPath, string localRoot, string remoteRoot)
+    {
+        ArgumentNullException.ThrowIfNull(localPath);
+        ArgumentNullException.ThrowIfNull(localRoot);
+        ArgumentNullException.ThrowIfNull(remoteRoot);
+        var root = localRoot.TrimEnd('\\');
+        // Windows does not tell upper from lower case.
+        if (!localPath.TrimEnd('\\').Equals(root, StringComparison.OrdinalIgnoreCase) && !localPath.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"The path '{localPath}' is not under the root path '{localRoot}'.");
+        var rest = localPath[Math.Min(localPath.Length, root.Length)..].TrimStart('\\');
+        return remoteRoot.TrimEnd('/') + "/" + rest.Replace('\\', '/');
+    }
 }

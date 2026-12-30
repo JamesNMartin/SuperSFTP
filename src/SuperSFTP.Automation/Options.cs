@@ -2,189 +2,331 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Security;
-using System.Text;
 using SuperSFTP.Core.Config;
+using SuperSFTP.Core.Files;
+using SuperSFTP.Core.Transfer;
 
 namespace SuperSFTP.Automation;
 
-/// <summary>What <see cref="Session.Open"/> needs to know.</summary>
-[Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A02"), ProgId("SuperSFTP.SessionOptions")]
+/// <summary>Where to connect, and how to log in.</summary>
+[ComVisible(true), ProgId("SuperSFTP.SessionOptions"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A02")]
 public sealed class SessionOptions
 {
+    private const string AmazonHost = "s3.amazonaws.com";
     private readonly Dictionary<string, string> _raw = new(StringComparer.OrdinalIgnoreCase);
-    private Protocol _protocol;
-    private int _port;
-    private TimeSpan _timeout = TimeSpan.FromSeconds(15);
 
-    /// <summary>For logs; made from the user and the host when it is not set.</summary>
-    public string? Name { get => string.IsNullOrEmpty(field) ? string.IsNullOrEmpty(UserName) ? HostName ?? "" : $"{UserName}@{HostName}" : field; set; }
-
+    /// <summary>S3 fills in the host of Amazon and turns on <see cref="Secure"/> as long as there is no host name.</summary>
     public Protocol Protocol
     {
-        get => _protocol;
+        get;
         set
         {
-            _protocol = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value));
-            if (value != Protocol.S3) return;
-            // As in WinSCP: Amazon, and encrypted, unless something else is set afterwards.
-            Secure = true;
-            if (string.IsNullOrEmpty(HostName)) HostName = "s3.amazonaws.com";
+            field = Defined(value);
+            if (value == Protocol.S3 && string.IsNullOrEmpty(HostName)) (HostName, Secure) = (AmazonHost, true);
         }
     }
 
     public string? HostName { get; set; }
-    /// <summary>0 stands for the usual port of the protocol.</summary>
-    public int PortNumber { get => _port; set => _port = value is >= 0 and <= 65535 ? value : throw new ArgumentOutOfRangeException(nameof(value)); }
+
+    /// <summary>0 is the usual port of the protocol.</summary>
+    public int PortNumber
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 65535);
+            field = value;
+        }
+    }
+
     public string? UserName { get; set; }
     public string? Password { get; set; }
+    /// <summary>What to change the password to when logging in.</summary>
     public string? NewPassword { get; set; }
-    [ComVisible(false)] public SecureString? SecurePassword { get => Protect(Password); set => Password = Reveal(value); }
-    [ComVisible(false)] public SecureString? SecureNewPassword { get => Protect(NewPassword); set => NewPassword = Reveal(value); }
-    [ComVisible(false)] public SecureString? SecurePrivateKeyPassphrase { get => Protect(PrivateKeyPassphrase); set => PrivateKeyPassphrase = Reveal(value); }
-
-    [ComVisible(false)] public TimeSpan Timeout { get => _timeout; set => _timeout = value > TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(value)); }
-    public int TimeoutInMilliseconds { get => (int)_timeout.TotalMilliseconds; set => Timeout = TimeSpan.FromMilliseconds(value); }
     public string? PrivateKeyPassphrase { get; set; }
-    /// <summary>The path that a WebDAV or S3 session starts in.</summary>
-    public string? RootPath { get; set; }
-    /// <summary>TLS/SSL, for WebDAV and S3.</summary>
-    public bool Secure { get; set; }
+    public SecureString? SecurePassword { get => Protect(Password); set => Password = Reveal(value); }
+    public SecureString? SecureNewPassword { get => Protect(NewPassword); set => NewPassword = Reveal(value); }
+    public SecureString? SecurePrivateKeyPassphrase { get => Protect(PrivateKeyPassphrase); set => PrivateKeyPassphrase = Reveal(value); }
 
+    /// <summary>How long to wait for an answer of the server.</summary>
+    public TimeSpan Timeout
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            field = value;
+        }
+    } = TimeSpan.FromSeconds(15);
+    public int TimeoutInMilliseconds { get => Milliseconds(Timeout); set => Timeout = TimeSpan.FromMilliseconds(value); }
+
+    // SSH
+    /// <summary>One or more, with semicolons between them.</summary>
     public string? SshHostKeyFingerprint { get; set; }
-    public SshHostKeyPolicy SshHostKeyPolicy { get; set; }
+    public SshHostKeyPolicy SshHostKeyPolicy { get; set => field = Defined(value); }
     public string? SshPrivateKeyPath { get; set; }
-    /// <summary>The text of a private key file.</summary>
+    /// <summary>What stands in the key file, instead of where it is.</summary>
     public string? SshPrivateKey { get; set; }
 
-    public FtpMode FtpMode { get; set; }
-    public FtpSecure FtpSecure { get; set; }
+    // FTP
+    public FtpMode FtpMode { get; set => field = Defined(value); }
+    public FtpSecure FtpSecure { get; set => field = Defined(value); }
+
+    // WebDAV and S3
+    public bool Secure { get; set; }
+    /// <summary>The directory or bucket to begin with, for users who may not see what is above it.</summary>
+    public string? RootPath { get; set; }
+
+    // TLS
+    /// <summary>One or more, with semicolons between them. Without any, Windows decides about the certificate.</summary>
     public string? TlsHostCertificateFingerprint { get; set; }
     public bool GiveUpSecurityAndAcceptAnyTlsHostCertificate { get; set; }
     public string? TlsClientCertificatePath { get; set; }
 
-    /// <summary>Sets anything that has no property here. The names are those of the script switch -rawsettings.</summary>
+    /// <summary>The user and the host.</summary>
+    public string Name => string.IsNullOrEmpty(HostName) ? "session" : string.IsNullOrEmpty(UserName) ? HostName : $"{UserName}@{HostName}";
+    public override string ToString() => Name;
+
+    /// <summary>Sets anything else that a site can have, under the name that it has in a stored site.</summary>
+    /// <exception cref="ArgumentException">There is no such setting, or the value is not valid for it.</exception>
     public void AddRawSettings(string setting, string value)
     {
-        if (!new SessionData().TrySetRaw(setting, value)) throw new ArgumentException($"Unknown or invalid raw setting '{setting}={value}'.");
+        ArgumentNullException.ThrowIfNull(setting);
+        ArgumentNullException.ThrowIfNull(value);
+        if (!new SessionData().TrySetRaw(setting, value)) throw new ArgumentException($"Unknown setting '{setting}', or invalid value for it.", nameof(setting));
         _raw[setting] = value;
     }
 
-    /// <summary>Takes the options from a session URL.</summary>
+    private static readonly HashSet<string> HaveProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        nameof(SessionData.FSProtocol), nameof(SessionData.Ftps), nameof(SessionData.HostName), nameof(SessionData.PortNumber), nameof(SessionData.UserName),
+        nameof(SessionData.Password), nameof(SessionData.SshHostKey), nameof(SessionData.RemoteDirectory),
+    };
+
+    /// <summary>Takes everything from an address such as <c>sftp://user:password;fingerprint=…@host:port/</c>. What it does not say gets its default value.</summary>
+    /// <exception cref="ArgumentException">The address is not valid.</exception>
     public void ParseUrl(string url)
     {
         ArgumentNullException.ThrowIfNull(url);
+        url = url.Trim();
+        if (!url.Contains("://", StringComparison.Ordinal)) throw new ArgumentException("The address does not begin with a protocol.", nameof(url));
         SessionData data;
         try { data = SessionUrl.Parse(url).Session; }
-        catch (Exception e) when (e is FormatException or IOException) { throw new ArgumentException(e.Message, nameof(url), e); }
-        if (!data.CanConnect || !url.Contains("://")) throw new ArgumentException($"'{url}' is not a session URL.", nameof(url));
-        Protocol = data.FSProtocol switch { FileProtocol.Scp => Protocol.Scp, FileProtocol.Ftp => Protocol.Ftp, FileProtocol.WebDav => Protocol.Webdav, FileProtocol.S3 => Protocol.S3, _ => Protocol.Sftp };
-        Secure = Protocol is Protocol.Webdav or Protocol.S3 && data.Ftps != TlsMode.None;
+        catch (FormatException e) { throw new ArgumentException(e.Message, nameof(url), e); }
+
+        HostName = data.HostName;
+        Protocol = data.FSProtocol switch
+        {
+            FileProtocol.Scp => Protocol.Scp, FileProtocol.Ftp => Protocol.Ftp, FileProtocol.WebDav => Protocol.Webdav, FileProtocol.S3 => Protocol.S3, _ => Protocol.Sftp,
+        };
+        var web = Protocol is Protocol.Webdav or Protocol.S3;
         FtpSecure = Protocol != Protocol.Ftp ? FtpSecure.None : data.Ftps switch { TlsMode.None => FtpSecure.None, TlsMode.Implicit => FtpSecure.Implicit, _ => FtpSecure.Explicit };
-        FtpMode = data.FtpPasvMode ? FtpMode.Passive : FtpMode.Active;
-        (HostName, PortNumber, UserName, Password) = (data.HostName, data.PortNumber == data.DefaultPort ? 0 : data.PortNumber, None(data.UserName), None(data.Password));
-        RootPath = Protocol is Protocol.Webdav or Protocol.S3 ? None(data.RemoteDirectory) : null;
-        if (data.IsSsh) SshHostKeyFingerprint = None(data.SshHostKey); else TlsHostCertificateFingerprint = None(data.SshHostKey);
-        if (data.Name.Length > 0) Name = data.Name;
-        string[] covered = [nameof(data.FSProtocol), nameof(data.HostName), nameof(data.PortNumber), nameof(data.UserName), nameof(data.Password), nameof(data.Ftps), nameof(data.FtpPasvMode), nameof(data.SshHostKey),
-            .. RootPath != null ? [nameof(data.RemoteDirectory)] : (string[])[]];
-        foreach (var (name, value) in data.GetRawSettings(includeSecrets: true)) if (!covered.Contains(name)) _raw[name] = value;
+        Secure = web && data.Ftps != TlsMode.None;
+        PortNumber = data.PortNumber == data.DefaultPort ? 0 : data.PortNumber;
+        (UserName, Password) = (OrNull(data.UserName), OrNull(data.Password));
+        var fingerprint = OrNull(data.SshHostKey);
+        (SshHostKeyFingerprint, TlsHostCertificateFingerprint) = (data.IsSsh ? fingerprint : null, data.IsSsh ? null : fingerprint);
+        RootPath = web ? OrNull(data.RemoteDirectory) : null;
+
+        (SshHostKeyPolicy, GiveUpSecurityAndAcceptAnyTlsHostCertificate) = (SshHostKeyPolicy.Check, false);
+        (NewPassword, PrivateKeyPassphrase, SshPrivateKey, SshPrivateKeyPath, TlsClientCertificatePath) = (null, null, null, null, null);
+        (FtpMode, Timeout) = (FtpMode.Passive, TimeSpan.FromSeconds(15));
+        _raw.Clear();
+        foreach (var (name, value) in data.GetRawSettings(includeSecrets: true)) if (!HaveProperties.Contains(name)) _raw[name] = value;
     }
 
-    private static string? None(string text) => text.Length == 0 ? null : text;
-    private static string? Reveal(SecureString? text) => text == null ? null : new NetworkCredential("", text).Password;
-    private static SecureString? Protect(string? text) => text == null ? null : new NetworkCredential("", text).SecurePassword;
-    private bool IsSsh => Protocol is Protocol.Sftp or Protocol.Scp;
-    private bool UsesTls => Protocol == Protocol.Ftp ? FtpSecure != FtpSecure.None : Protocol is Protocol.Webdav or Protocol.S3 && Secure;
-
-    /// <param name="scan">Only the key of the server is asked for, so nothing has to be known of it.</param>
-    internal SessionData ToSession(bool defaultConfiguration, bool scan = false)
+    /// <param name="storedKeys">Whether there is a configuration that can hold trusted host keys.</param>
+    /// <exception cref="ArgumentException">The options do not fit together.</exception>
+    internal SessionData ToData(bool storedKeys)
     {
-        static void Demand(bool ok, string problem) { if (!ok) throw new ArgumentException(problem); }
-        Demand(!string.IsNullOrEmpty(HostName), "SessionOptions.HostName is not set.");
-        var data = new SessionData
-        {
-            FSProtocol = Protocol switch { Protocol.Scp => FileProtocol.Scp, Protocol.Ftp => FileProtocol.Ftp, Protocol.Webdav => FileProtocol.WebDav, Protocol.S3 => FileProtocol.S3, _ => FileProtocol.Sftp },
-            Ftps = Protocol == Protocol.Ftp ? FtpSecure switch { FtpSecure.Implicit => TlsMode.Implicit, FtpSecure.Explicit => TlsMode.ExplicitTls, _ => TlsMode.None } : UsesTls ? TlsMode.Implicit : TlsMode.None,
-            HostName = HostName!, UserName = UserName ?? "", Password = Password ?? "", NewPassword = NewPassword ?? "", Passphrase = PrivateKeyPassphrase ?? "",
-            Timeout = Math.Max(1, (int)Math.Ceiling(_timeout.TotalSeconds)), FtpPasvMode = FtpMode == FtpMode.Passive, TlsCertificateFile = TlsClientCertificatePath ?? "", RemoteDirectory = RootPath ?? "",
-        };
-        data.PortNumber = _port == 0 ? data.DefaultPort : _port;
-        if (scan) { foreach (var (name, value) in _raw) data.TrySetRaw(name, value); return data; }
+        var ssh = Protocol is Protocol.Sftp or Protocol.Scp;
+        var tls = Protocol switch { Protocol.Ftp => FtpSecure != FtpSecure.None, Protocol.Webdav or Protocol.S3 => Secure, _ => false };
+        static void Require(bool condition, string message) { if (!condition) throw new ArgumentException(message); }
+        static bool Has(string? text) => !string.IsNullOrEmpty(text);
 
-        var (hasPath, hasKey) = (!string.IsNullOrEmpty(SshPrivateKeyPath), !string.IsNullOrEmpty(SshPrivateKey));
-        var (hostKey, certificate) = (SshHostKeyFingerprint ?? "", TlsHostCertificateFingerprint ?? "");
-        Demand(IsSsh || (hostKey.Length == 0 && SshHostKeyPolicy == SshHostKeyPolicy.Check), "SessionOptions.SshHostKeyFingerprint or SshHostKeyPolicy is set, but the protocol is neither SFTP nor SCP.");
-        Demand(IsSsh || !(hasPath || hasKey), "SessionOptions.SshPrivateKeyPath or SshPrivateKey is set, but the protocol is neither SFTP nor SCP.");
-        Demand(!(hasPath && hasKey), "Set only one of SessionOptions.SshPrivateKeyPath and SshPrivateKey.");
-        Demand(FtpSecure == FtpSecure.None || Protocol == Protocol.Ftp, "SessionOptions.FtpSecure is set, but the protocol is not FTP.");
-        Demand(FtpMode == FtpMode.Passive || Protocol == Protocol.Ftp, "SessionOptions.FtpMode is set, but the protocol is not FTP.");
-        Demand(!Secure || Protocol is Protocol.Webdav or Protocol.S3, "SessionOptions.Secure is set, but the protocol is neither WebDAV nor S3.");
-        Demand(string.IsNullOrEmpty(RootPath) || Protocol is Protocol.Webdav or Protocol.S3, "SessionOptions.RootPath is set, but the protocol is neither WebDAV nor S3.");
-        Demand(UsesTls || (certificate.Length == 0 && !GiveUpSecurityAndAcceptAnyTlsHostCertificate), "A TLS host certificate is set or any is accepted, but the session does not use TLS/SSL.");
-        Demand(PrivateKeyPassphrase == null || hasPath || hasKey || !string.IsNullOrEmpty(TlsClientCertificatePath), "SessionOptions.PrivateKeyPassphrase is set, but there is no private key or client certificate.");
-        Demand(NewPassword == null || Password != null, "SessionOptions.NewPassword is set, but Password is not.");
-        // Without a stored configuration nothing says which key is the right one, and nobody can be asked.
-        Demand(!IsSsh || hostKey.Length > 0 || SshHostKeyPolicy != SshHostKeyPolicy.Check || !defaultConfiguration, "SessionOptions.SshHostKeyFingerprint is not set.");
-        Demand(SshHostKeyPolicy != SshHostKeyPolicy.AcceptNew || hostKey.Length == 0, "SessionOptions.SshHostKeyFingerprint is set, but SshHostKeyPolicy is AcceptNew.");
+        Require(Has(HostName), "SessionOptions.HostName is not set.");
+        Require(ssh || !Has(SshHostKeyFingerprint), "SessionOptions.SshHostKeyFingerprint is set, but the protocol is neither SFTP nor SCP.");
+        Require(ssh || SshHostKeyPolicy == SshHostKeyPolicy.Check, "SessionOptions.SshHostKeyPolicy is set, but the protocol is neither SFTP nor SCP.");
+        Require(ssh || (!Has(SshPrivateKeyPath) && !Has(SshPrivateKey)), "A private key is set, but the protocol is neither SFTP nor SCP.");
+        Require(!Has(SshPrivateKeyPath) || !Has(SshPrivateKey), "SessionOptions.SshPrivateKeyPath and SessionOptions.SshPrivateKey cannot be used together.");
+        Require(!Has(SshHostKeyFingerprint) || SshHostKeyPolicy == SshHostKeyPolicy.Check, "SessionOptions.SshHostKeyFingerprint cannot be used with a SshHostKeyPolicy other than Check.");
+        Require(Protocol == Protocol.Ftp || (FtpSecure == FtpSecure.None && FtpMode == FtpMode.Passive), "SessionOptions.FtpSecure or SessionOptions.FtpMode is set, but the protocol is not FTP.");
+        Require(Protocol is Protocol.Webdav or Protocol.S3 || !Secure, "SessionOptions.Secure is set, but the protocol is neither WebDAV nor S3.");
+        Require(Protocol is Protocol.Webdav or Protocol.S3 || !Has(RootPath), "SessionOptions.RootPath is set, but the protocol is neither WebDAV nor S3.");
+        Require(tls || (!Has(TlsHostCertificateFingerprint) && !GiveUpSecurityAndAcceptAnyTlsHostCertificate && !Has(TlsClientCertificatePath)),
+            "Options for TLS certificates are set, but the connection does not use TLS.");
+        Require(!Has(TlsHostCertificateFingerprint) || !GiveUpSecurityAndAcceptAnyTlsHostCertificate,
+            "SessionOptions.TlsHostCertificateFingerprint and SessionOptions.GiveUpSecurityAndAcceptAnyTlsHostCertificate cannot be used together.");
+        Require(!Has(NewPassword) || Has(Password), "SessionOptions.NewPassword is set, but SessionOptions.Password is not.");
 
-        data.PublicKeyFile = hasPath ? SshPrivateKeyPath! : hasKey ? "@" + Convert.ToHexString(Encoding.UTF8.GetBytes(SshPrivateKey!)) : "";
-        var trusted = (IsSsh ? hostKey : certificate).Replace(';', '\n');
-        if (IsSsh ? SshHostKeyPolicy == SshHostKeyPolicy.GiveUpSecurityAndAcceptAny : GiveUpSecurityAndAcceptAnyTlsHostCertificate) trusted = "*";
-        else if (SshHostKeyPolicy == SshHostKeyPolicy.AcceptNew) trusted = "acceptnew";
-        data.SshHostKey = trusted;
-        foreach (var (name, value) in _raw) data.TrySetRaw(name, value);
+        var data = Address();
+        (data.Password, data.NewPassword, data.Passphrase) = (Password ?? "", NewPassword ?? "", PrivateKeyPassphrase ?? "");
+        data.PublicKeyFile = Has(SshPrivateKey) ? "@" + Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(SshPrivateKey!)) : SshPrivateKeyPath ?? "";
+        data.TlsCertificateFile = TlsClientCertificatePath ?? "";
+        data.FtpPasvMode = FtpMode == FtpMode.Passive;
+        data.RemoteDirectory = RootPath ?? "";
+        var fingerprints = ssh ? SshHostKeyFingerprint : TlsHostCertificateFingerprint;
+        data.SshHostKey = SshHostKeyPolicy == SshHostKeyPolicy.GiveUpSecurityAndAcceptAny || GiveUpSecurityAndAcceptAnyTlsHostCertificate ? "*"
+            : SshHostKeyPolicy == SshHostKeyPolicy.AcceptNew ? "acceptnew"
+            : string.Join('\n', (fingerprints ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        AddRaw(data);
+        Require(!ssh || storedKeys || data.SshHostKey.Length > 0, "SessionOptions.SshHostKeyFingerprint is not set.");
         return data;
     }
-}
 
-/// <summary>Whether, and from which size on, broken transfers can be resumed.</summary>
-public sealed class TransferResumeSupport
-{
-    private int _threshold = 100;
-    public TransferResumeSupportState State { get; set; }
-    /// <summary>In KB; setting it chooses <see cref="TransferResumeSupportState.Smart"/>.</summary>
-    public int Threshold
+    /// <summary>Only what is needed to reach the server.</summary>
+    internal SessionData ToAddress()
     {
-        get => _threshold;
-        set { _threshold = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)); State = TransferResumeSupportState.Smart; }
+        if (string.IsNullOrEmpty(HostName)) throw new ArgumentException("SessionOptions.HostName is not set.");
+        var data = Address();
+        AddRaw(data);
+        return data;
     }
-    public override string ToString() => State == TransferResumeSupportState.Smart ? _threshold.ToString(CultureInfo.InvariantCulture) : State.ToString().ToLowerInvariant();
+
+    private SessionData Address()
+    {
+        var data = new SessionData
+        {
+            HostName = HostName!, UserName = UserName ?? "",
+            FSProtocol = Protocol switch
+            {
+                Protocol.Scp => FileProtocol.Scp, Protocol.Ftp => FileProtocol.Ftp, Protocol.Webdav => FileProtocol.WebDav, Protocol.S3 => FileProtocol.S3, _ => FileProtocol.Sftp,
+            },
+            Ftps = Protocol == Protocol.Ftp ? FtpSecure switch { FtpSecure.Implicit => TlsMode.Implicit, FtpSecure.Explicit => TlsMode.ExplicitTls, _ => TlsMode.None } : Secure ? TlsMode.Implicit : TlsMode.None,
+            Timeout = (int)Math.Clamp(Math.Ceiling(Timeout.TotalSeconds), 1, int.MaxValue),
+        };
+        data.PortNumber = PortNumber > 0 ? PortNumber : data.DefaultPort;
+        return data;
+    }
+
+    private void AddRaw(SessionData data) { foreach (var (name, value) in _raw) data.TrySetRaw(name, value); }
+
+    internal static T Defined<T>(T value) where T : struct, Enum => Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "There is no such choice.");
+    internal static int Milliseconds(TimeSpan time) => (int)Math.Min(time.TotalMilliseconds, int.MaxValue);
+    private static string? OrNull(string text) => text.Length > 0 ? text : null;
+    private static SecureString? Protect(string? text) => text == null ? null : new NetworkCredential("", text).SecurePassword;
+    private static string? Reveal(SecureString? text) => text == null ? null : new NetworkCredential("", text).Password;
 }
 
-[Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A04"), ProgId("SuperSFTP.TransferOptions")]
+/// <summary>How files are transferred, and which.</summary>
+[ComVisible(true), ProgId("SuperSFTP.TransferOptions"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A04")]
 public sealed class TransferOptions
 {
-    private readonly Dictionary<string, string> _raw = new(StringComparer.OrdinalIgnoreCase);
-    private int _speed;
+    private readonly List<(string Name, string Value)> _raw = [];
 
-    public bool PreserveTimestamp { get; set; } = true;
-    /// <summary>For uploads; null leaves them to the server.</summary>
+    public TransferMode TransferMode { get; set => field = SessionOptions.Defined(value); }
+    /// <summary>For uploads. Null leaves them to the server.</summary>
     public FilePermissions? FilePermissions { get; set; }
-    public TransferMode TransferMode { get; set; }
+    public bool PreserveTimestamp { get; set; } = true;
     public string? FileMask { get; set; }
     public TransferResumeSupport ResumeSupport { get; } = new();
-    /// <summary>In KB per second; 0 for none.</summary>
-    public int SpeedLimit { get => _speed; set => _speed = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)); }
-    public OverwriteMode OverwriteMode { get; set; }
+    /// <summary>In KB per second; 0 is no limit.</summary>
+    public int SpeedLimit { get; set { ArgumentOutOfRangeException.ThrowIfNegative(value); field = value; } }
+    public OverwriteMode OverwriteMode { get; set => field = SessionOptions.Defined(value); }
 
-    /// <summary>Sets anything that has no property here. The names are those of the script switch -rawtransfersettings.</summary>
+    /// <summary>Sets anything else about transfers, under the name that it has in the stored settings.</summary>
+    /// <exception cref="ArgumentException">There is no such setting, or the value is not valid for it.</exception>
     public void AddRawSettings(string setting, string value)
     {
-        if (!new Core.Transfer.CopyOptions().TrySetRaw(setting, value)) throw new ArgumentException($"Unknown or invalid raw setting '{setting}={value}'.");
-        _raw[setting] = value;
+        ArgumentNullException.ThrowIfNull(setting);
+        ArgumentNullException.ThrowIfNull(value);
+        if (!new CopyOptions().TrySetRaw(setting, value)) throw new ArgumentException($"Unknown setting '{setting}', or invalid value for it.", nameof(setting));
+        _raw.Add((setting, value));
     }
 
-    internal IEnumerable<string> ToSwitches()
+    /// <exception cref="ArgumentException">The file mask is not valid.</exception>
+    internal CopyOptions ToCopyOptions(bool upload)
     {
-        yield return FilePermissions == null ? "-nopermissions" : $"-permissions={FilePermissions.Octal}";
-        yield return PreserveTimestamp ? "-preservetime" : "-nopreservetime";
-        yield return $"-transfer={TransferMode.ToString().ToLowerInvariant()}";
-        if (!string.IsNullOrEmpty(FileMask)) yield return $"-filemask={FileMask}";
-        if (ResumeSupport.State != TransferResumeSupportState.Default) yield return $"-resumesupport={ResumeSupport}";
-        if (_speed > 0) yield return $"-speed={_speed.ToString(CultureInfo.InvariantCulture)}";
-        if (OverwriteMode != OverwriteMode.Overwrite) yield return OverwriteMode == OverwriteMode.Resume ? "-resume" : "-append";
-        if (_raw.Count == 0) yield break;
-        yield return $"-rawtransfersettings[{_raw.Count}]";
-        foreach (var (name, value) in _raw) yield return $"{name}={value}";
+        if (!Core.Files.FileMask.TryParse(FileMask ?? "", out _, out var error)) throw new ArgumentException(error, nameof(FileMask));
+        var result = new CopyOptions
+        {
+            Mode = (Core.Transfer.TransferMode)(int)TransferMode,
+            PreserveTime = PreserveTimestamp, FileMask = FileMask ?? "", SpeedLimit = SpeedLimit,
+            PreservePermissions = upload && FilePermissions != null,
+            Resume = ResumeSupport.State switch { TransferResumeSupportState.On => Core.Transfer.ResumeSupport.On, TransferResumeSupportState.Off => Core.Transfer.ResumeSupport.Off, _ => Core.Transfer.ResumeSupport.Smart },
+        };
+        if (upload && FilePermissions != null) result.Permissions = FilePermissions.Octal;
+        if (ResumeSupport.State == TransferResumeSupportState.Smart) result.ResumeThreshold = ResumeSupport.Threshold * 1024L;
+        foreach (var (name, value) in _raw) result.TrySetRaw(name, value);
+        return result;
     }
+}
+
+/// <summary>Which files get a temporary name until they are complete, so that their transfer can be resumed.</summary>
+public sealed class TransferResumeSupport
+{
+    internal TransferResumeSupport() { }
+
+    /// <summary>The default is all files above 100 KB.</summary>
+    public TransferResumeSupportState State { get; set => field = SessionOptions.Defined(value); }
+
+    /// <summary>In KB. Setting it makes the state <see cref="TransferResumeSupportState.Smart"/>.</summary>
+    public int Threshold
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            (field, State) = (value, TransferResumeSupportState.Smart);
+        }
+    } = 100;
+
+    public override string ToString() => State == TransferResumeSupportState.Smart ? Threshold.ToString(CultureInfo.InvariantCulture) : State.ToString();
+}
+
+/// <summary>What the owner, the group and others may do with a remote file.</summary>
+[ComVisible(true), ProgId("SuperSFTP.FilePermissions"), Guid("0B1D2E9E-6C35-4B0C-9C2D-5F0D8E4A7A03")]
+public sealed class FilePermissions
+{
+    private readonly bool _fixed;
+
+    public FilePermissions() { }
+    public FilePermissions(int numeric) => Numeric = numeric;
+    /// <summary>Permissions that a file has, which cannot be changed through this object.</summary>
+    internal FilePermissions(Permissions permissions) { Numeric = permissions.Mode & 0xFFF; _fixed = true; }
+
+    public int Numeric
+    {
+        get;
+        set
+        {
+            if (_fixed) throw new InvalidOperationException("These permissions are read-only.");
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 0xFFF);
+            field = value;
+        }
+    }
+
+    /// <summary>Such as "rwxr-xr-x".</summary>
+    public string Text
+    {
+        get => new Permissions(Numeric).ToString();
+        set => Numeric = value?.Length == 9 && Permissions.TryParse(value, out var p) ? p.Mode : throw new ArgumentException($"'{value}' does not describe permissions.", nameof(value));
+    }
+
+    /// <summary>Such as "755".</summary>
+    public string Octal
+    {
+        get => new Permissions(Numeric).Octal;
+        set => Numeric = value?.Length is 3 or 4 && Permissions.TryParse(value, out var p) ? p.Mode : throw new ArgumentException($"'{value}' does not describe permissions.", nameof(value));
+    }
+
+    private bool Get(int bit) => (Numeric & bit) != 0;
+    private void Set(int bit, bool on) => Numeric = on ? Numeric | bit : Numeric & ~bit;
+
+    public bool UserRead { get => Get(0x100); set => Set(0x100, value); }
+    public bool UserWrite { get => Get(0x80); set => Set(0x80, value); }
+    public bool UserExecute { get => Get(0x40); set => Set(0x40, value); }
+    public bool GroupRead { get => Get(0x20); set => Set(0x20, value); }
+    public bool GroupWrite { get => Get(0x10); set => Set(0x10, value); }
+    public bool GroupExecute { get => Get(0x8); set => Set(0x8, value); }
+    public bool OtherRead { get => Get(0x4); set => Set(0x4, value); }
+    public bool OtherWrite { get => Get(0x2); set => Set(0x2, value); }
+    public bool OtherExecute { get => Get(0x1); set => Set(0x1, value); }
+    public bool SetUid { get => Get(0x800); set => Set(0x800, value); }
+    public bool SetGid { get => Get(0x400); set => Set(0x400, value); }
+    public bool Sticky { get => Get(0x200); set => Set(0x200, value); }
+
+    public override string ToString() => Text;
 }
