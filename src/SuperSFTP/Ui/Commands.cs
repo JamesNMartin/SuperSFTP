@@ -1,6 +1,8 @@
 using SuperSFTP.Core.Config;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -73,6 +75,28 @@ public sealed partial class ToolStrip : Panel
             widest = Math.Max(widest, x);
         }
         return new Size(widest, y + row);
+    }
+}
+
+/// <summary>
+/// A menu item with a check mark where other items have their icon. A menu with both icons and a ToggleMenuFlyoutItem
+/// gets a column for each, which leaves an empty space to the left of the icons.
+/// </summary>
+public sealed partial class CheckMenuItem : MenuFlyoutItem
+{
+    // The menu scales icons to 16 pixels. The margin keeps the mark at its usual 12.
+    public CheckMenuItem() => Icon = new FontIcon { Glyph = "\uE73E", FontSize = 12, Margin = new Thickness(2) };
+
+    public bool IsChecked { get; set; }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    /// <summary>Tells screen readers whether the item is checked.</summary>
+    private sealed partial class Peer(CheckMenuItem item) : MenuFlyoutItemAutomationPeer(item), IToggleProvider
+    {
+        public ToggleState ToggleState => item.IsChecked ? ToggleState.On : ToggleState.Off;
+        public void Toggle() => Invoke();
+        protected override object GetPatternCore(PatternInterface pattern) => pattern == PatternInterface.Toggle ? this : base.GetPatternCore(pattern);
     }
 }
 
@@ -182,12 +206,12 @@ public sealed class CommandTools(Func<FilePanel> active, Func<string, FilePanel,
     {
         if (id == "-") return new MenuFlyoutSeparator();
         var c = _commands[id];
-        var item = c.Checked != null ? new ToggleMenuFlyoutItem() : new MenuFlyoutItem();
+        var item = c.Checked != null ? new CheckMenuItem() : new MenuFlyoutItem();
         item.Text = c.Text;
         item.KeyboardAcceleratorTextOverride = c.Shortcut;
         if (c.Checked == null) item.Icon = Icon(c.Glyph, command: c.Id);
         item.Click += (_, _) => _ = run(id, panel ?? active());
-        Track(item, () => { item.IsEnabled = c.Enabled?.Invoke(panel ?? active()) != false; if (item.Icon is { } icon) icon.Opacity = item.IsEnabled ? 1 : 0.4; if (item is ToggleMenuFlyoutItem t) t.IsChecked = c.Checked!(panel ?? active()); });
+        Track(item, () => { item.IsEnabled = c.Enabled?.Invoke(panel ?? active()) != false; if (item is CheckMenuItem check) check.IsChecked = c.Checked!(panel ?? active()); if (item.Icon is { } icon) icon.Opacity = item is CheckMenuItem { IsChecked: false } ? 0 : item.IsEnabled ? 1 : 0.4; });
         return item;
     }
 
