@@ -48,11 +48,14 @@ jobs:
           wsl -d T -u root -- bash $dir/s.sh install 2>&1 | Select-Object -Last 5
           if ($LASTEXITCODE) { throw 'The servers could not be installed.' }
           wsl --shutdown
-          # Now without the relay between Windows and WSL. Names of the internet are not found in this mode.
-          Set-Content $HOME\.wslconfig "[wsl2]`nnetworkingMode=mirrored"
+          # WSL's own relay cuts off FTP uploads and opens their ports late, so Windows forwards the ports instead.
+          Set-Content $HOME\.wslconfig "[wsl2]`nlocalhostForwarding=false"
           Start-Process wsl -ArgumentList "-d T -u root -- bash $dir/s.sh" -RedirectStandardOutput $env:RUNNER_TEMP\servers.txt -RedirectStandardError $env:RUNNER_TEMP\servers-err.txt -WindowStyle Hidden
           foreach ($i in 1..60) { Start-Sleep 5; wsl -d T -u root -- test -f /run/ready; if (!$LASTEXITCODE) { break } }
-          Start-Sleep 5
+          $ip = (wsl -d T -u root -- hostname -I).Trim().Split(' ')[0]
+          "Address $ip"
+          foreach ($port in 2222, 2121, 8088, 9100 + 30000..30019) { netsh interface portproxy add v4tov4 listenaddress=127.0.0.1 listenport=$port connectaddress=$ip connectport=$port | Out-Null }
+          Start-Sleep 8
           Get-Content $env:RUNNER_TEMP\servers.txt, $env:RUNNER_TEMP\servers-err.txt | Select-Object -Last 12
           foreach ($port in 2222, 2121, 8088, 9100) { "$port $((Test-NetConnection 127.0.0.1 -Port $port -WarningAction Ignore).TcpTestSucceeded)" }
           wsl -d T -u root -- true
