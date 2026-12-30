@@ -16,7 +16,8 @@ printf 'Port 22\nPort 2222\nPasswordAuthentication yes\nKbdInteractiveAuthentica
 python3 -m venv /opt/moto; /opt/moto/bin/pip install -q 'moto[server,s3]'
 /usr/sbin/sshd
 vsftpd /etc/vsftpd.conf &
-apachectl start
+(. /etc/apache2/envvars; mkdir -p $APACHE_RUN_DIR $APACHE_LOCK_DIR; apache2 -k start) || true
+sleep 2; ss -ltn >&2
 /opt/moto/bin/moto_server -H 0.0.0.0 -p 9100 >/dev/null 2>&1 &
 echo ready > /ready
 sleep infinity
