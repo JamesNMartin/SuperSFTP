@@ -21,8 +21,9 @@ jobs:
       - run: git -c user.name=test -c user.email=test@localhost merge --no-edit origin/claude/project-thread-o4b447
       - uses: actions/setup-dotnet@v6
         with: { global-json-file: global.json }
-      - name: Start the test servers in WSL
-        continue-on-error: true
+      - name: Build
+        run: dotnet build tests/SuperSFTP.Tests -v q
+      - name: Test with servers in WSL
         run: |
           $env:WSL_UTF8 = 1
           wsl --version
@@ -37,10 +38,7 @@ jobs:
           Start-Sleep 5
           Get-Content $env:RUNNER_TEMP\servers.txt, $env:RUNNER_TEMP\servers-err.txt | Select-Object -Last 30
           foreach ($port in 2222, 2121, 8088, 9100) { "$port $((Test-NetConnection 127.0.0.1 -Port $port -WarningAction Ignore).TcpTestSucceeded)" }
-      - name: Build
-        run: dotnet build tests/SuperSFTP.Tests -v q
-      - name: Test
-        run: |
+          # In this step, because WSL ends with the step that started it.
           & tests/SuperSFTP.Tests/bin/Debug/net11.0-windows/SuperSFTP.Tests.exe -noColor 2>&1 | Tee-Object out.txt
           $code = $LASTEXITCODE
           $failed = Select-String -Path out.txt -Pattern '\[FAIL\]' | ForEach-Object { $_.Line.Trim() }

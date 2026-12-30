@@ -10,7 +10,7 @@ mkdir -p /run/sshd /home/tester/.ssh /srv/dav /var/run/vsftpd/empty; chown -R ww
 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=localhost -keyout /etc/ssl/test.key -out /etc/ssl/test.crt 2>/dev/null
 htpasswd -bc /etc/apache2/dav.pw tester test-password; a2enmod dav dav_fs dav_lock auth_basic ssl >/dev/null; a2dissite 000-default >/dev/null
 sed 's/\r$//; s/<VirtualHost \*:80>/<VirtualHost *:80 *:8088>/' dav.conf > /etc/apache2/sites-enabled/dav.conf
-echo 'Listen 8088' >> /etc/apache2/ports.conf
+echo 'Listen 0.0.0.0:8088' >> /etc/apache2/ports.conf
 sed 's/\r$//' vsftpd.conf > /etc/vsftpd.conf; echo 'listen_port=2121' >> /etc/vsftpd.conf
 printf 'Port 22\nPort 2222\nPasswordAuthentication yes\nKbdInteractiveAuthentication yes\nAllowTcpForwarding yes\n' > /etc/ssh/sshd_config.d/test.conf
 python3 -m venv /opt/moto; /opt/moto/bin/pip install -q 'moto[server,s3]'
