@@ -217,7 +217,9 @@ public sealed class SftpAutomationTests : AutomationTests
     public async Task KeysCanBeGivenAsText()
     {
         var file = Path.Combine(LocalDir, "k");
-        await Fs.ExecuteAsync($"cd {RemoteDir} && ssh-keygen -q -t ed25519 -N secret -f k && cp ~/.ssh/authorized_keys old 2>/dev/null; cat k.pub >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys", null);
+        // Other tests change the same list of keys meanwhile, so only this line is taken out again.
+        var marker = "text-" + Guid.NewGuid().ToString("N");
+        await Fs.ExecuteAsync($"cd {RemoteDir} && ssh-keygen -q -t ed25519 -N secret -C {marker} -f k && cat k.pub >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys", null);
         try
         {
             using var admin = new AutomationSession();
@@ -233,7 +235,7 @@ public sealed class SftpAutomationTests : AutomationTests
             using var fromFile = new AutomationSession();
             fromFile.Open(o);
         }
-        finally { await Fs.ExecuteAsync($"cd {RemoteDir} && if [ -f old ]; then cat old > ~/.ssh/authorized_keys; fi", null); }
+        finally { await Fs.ExecuteAsync($"sed -i '/ {marker}$/d' ~/.ssh/authorized_keys", null); }
     }
 
     [Fact]
