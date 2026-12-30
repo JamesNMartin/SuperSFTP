@@ -205,6 +205,8 @@ public sealed class AppSettings
     /// <summary>Lines that can be scrolled back to.</summary>
     public int TerminalHistory { get; set; } = 10_000;
     public double TerminalHeight { get; set; } = 280;
+    /// <summary>Whether the terminal was on screen last, so that the next start shows it again.</summary>
+    public bool TerminalOpen { get; set; }
     /// <summary>The command line of terminals on this computer; empty for PowerShell.</summary>
     public string LocalShell { get; set; } = "";
     public string TemporaryDirectory { get; set; } = "";

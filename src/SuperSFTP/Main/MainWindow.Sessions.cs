@@ -86,6 +86,7 @@ public sealed partial class MainWindow
         UpdateTitle();
         ActivePanel.FocusList();
         _terminals.Follow();
+        _terminals.Restore();
     }
 
     private void CycleTab(int step) { if (Tabs.Count > 1 && Current != null) _ = SwitchAsync(Tabs[(Tabs.IndexOf(Current) + step + Tabs.Count) % Tabs.Count]); }

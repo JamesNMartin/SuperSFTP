@@ -184,7 +184,7 @@ With **Options, One Panel (Explorer Interface)** the window has only the panel o
 
 # Terminal | terminal | E7F8
 
-**Ctrl+Shift+T** shows and hides the terminal below the panels. It is a real one: programs such as `top`, `vim` and `less` work in it.
+**Ctrl+Shift+T** shows and hides the terminal below the panels. It is a real one: programs such as `top`, `vim` and `less` work in it. If it is open when you leave SuperSFTP, the next start shows it again.
 
 - For SFTP and SCP sessions the shell runs on the server and starts in the directory of the panel. Other sessions and local tabs get PowerShell on this computer.
 - **+** opens another one. The button beside it opens one on this computer, whatever the session is.

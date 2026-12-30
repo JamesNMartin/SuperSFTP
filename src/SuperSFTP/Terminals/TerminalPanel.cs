@@ -22,7 +22,8 @@ public sealed partial class TerminalPanel : UserControl
     private readonly TextBlock _emptyText = new() { TextAlignment = TextAlignment.Center };
     /// <summary>The terminal that a session showed last.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<SessionTab, TerminalView> _last = [];
-    private bool _changing;
+    private bool _changing, _restored;
+    private TerminalView? _shown;
 
     public TerminalPanel(MainWindow main)
     {
@@ -31,7 +32,8 @@ public sealed partial class TerminalPanel : UserControl
         _tabs.Resources["TabViewBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         _tabs.AddTabButtonClick += (_, _) => Open();
         _tabs.TabCloseRequested += (_, e) => { if (e.Tab.Tag is TerminalView view) Close(view); };
-        _tabs.SelectionChanged += (_, _) => { if (!_changing) { ShowSelected(); if (Selected is { } view) DispatcherQueue.TryEnqueue(view.FocusInput); } };
+        // The tabs report a selection again once they are first laid out, which must not take the keyboard.
+        _tabs.SelectionChanged += (_, _) => { if (!_changing && Selected != _shown) { ShowSelected(); if (Selected is { } view) DispatcherQueue.TryEnqueue(view.FocusInput); } };
 
         var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
         foreach (var id in new[] { "TerminalLocal", "TerminalFolder", "TerminalClear" }) tools.Children.Add(_main.Tools.Button(id));
@@ -88,6 +90,21 @@ public sealed partial class TerminalPanel : UserControl
     private static bool IsRemote(SessionTab? tab) => tab?.Session?.Data.IsSsh == true;
     private static bool Belongs(TerminalView view, SessionTab? tab) => IsRemote(tab) ? view.Tab == tab : view.Tab == null;
 
+    /// <summary>Shows the panel with the first tab of the window when it was open the last time. The keyboard stays where it is.</summary>
+    public void Restore()
+    {
+        if (_restored) return;
+        _restored = true;
+        if (App.Config.Settings.TerminalOpen && !IsOpen) _ = _main.GuardAsync(() => { New(focus: false); return Task.CompletedTask; });
+    }
+
+    private static void Remember(bool open)
+    {
+        if (App.Config.Settings.TerminalOpen == open) return;
+        App.Config.Settings.TerminalOpen = open;
+        App.Config.SaveSettings();
+    }
+
     public void Show()
     {
         if (!IsOpen) FitHeight();
@@ -95,9 +112,16 @@ public sealed partial class TerminalPanel : UserControl
         Follow();
         if (Selected == null) New(); else FocusTerminal();
         _main.Tools.Update();
+        Remember(true);
     }
 
     public void Hide()
+    {
+        Collapse();
+        Remember(false);
+    }
+
+    private void Collapse()
     {
         var focused = HasKeyboard;
         Visibility = Visibility.Collapsed;
@@ -126,7 +150,7 @@ public sealed partial class TerminalPanel : UserControl
 
     private void ShowSelected()
     {
-        var selected = Selected;
+        var selected = _shown = Selected;
         foreach (var view in Views) view.Show(IsOpen && view == selected);
         _empty.Visibility = selected == null ? Visibility.Visible : Visibility.Collapsed;
         _emptyText.Text = IsRemote(_main.Current) ? L.F($"No terminal is open on {_main.Current!.Title}.") : L.T("No terminal is open on this computer.");
@@ -152,13 +176,13 @@ public sealed partial class TerminalPanel : UserControl
     // ---- Opening and closing ----
 
     /// <summary>Opens a terminal where the active tab is, or on this computer.</summary>
-    public void New(bool local = false)
+    public void New(bool local = false, bool focus = true)
     {
         var tab = _main.Current;
-        if (local || !IsRemote(tab)) OpenLocal(); else OpenRemote(tab!);
+        if (local || !IsRemote(tab)) OpenLocal(focus); else OpenRemote(tab!, focus);
     }
 
-    private void OpenRemote(SessionTab tab)
+    private void OpenRemote(SessionTab tab, bool focus)
     {
         var session = tab.Session!;
         Add(new TerminalView(_main, Unused(tab.Title), tab, async (columns, rows) =>
@@ -167,12 +191,12 @@ public sealed partial class TerminalPanel : UserControl
             // A shell begins in the home directory by itself.
             var folder = tab.Right.Path.Length > 0 && tab.Right.Path != session.HomeDirectory ? tab.Right.Path : null;
             return await Task.Run(() => session.FileSystem.OpenShellAsync(folder, columns, rows));
-        }, folder => $" cd {RemotePath.ShellQuote(folder)}"));
+        }, folder => $" cd {RemotePath.ShellQuote(folder)}"), focus);
     }
 
     private string LocalFolder => _main.ActivePanel.IsLocal ? _main.ActivePanel.Path : _main.Left.Path;
 
-    private void OpenLocal()
+    private void OpenLocal(bool focus)
     {
         var command = LocalShell.DefaultCommand();
         var program = (command.StartsWith('"') ? command[1..].Split('"')[0] : File.Exists(command) ? command : command.Split(' ')[0]).Trim();
@@ -180,7 +204,7 @@ public sealed partial class TerminalPanel : UserControl
         var folder = LocalFolder;
         Add(new TerminalView(_main, Unused(name switch { "pwsh" or "powershell" => "PowerShell", "cmd" => L.T("Command Prompt"), _ => name }), null,
             (columns, rows) => Task.Run<IShell>(() => new LocalShell(command, Directory.Exists(folder) ? folder : "", columns, rows)),
-            path => name == "cmd" ? $"cd /d \"{path}\"" : $" cd '{path.Replace("'", name is "pwsh" or "powershell" ? "''" : "'\\''")}'"));
+            path => name == "cmd" ? $"cd /d \"{path}\"" : $" cd '{path.Replace("'", name is "pwsh" or "powershell" ? "''" : "'\\''")}'"), focus);
     }
 
     private string Unused(string name)
@@ -190,7 +214,7 @@ public sealed partial class TerminalPanel : UserControl
         for (var i = 2; ; i++) if (!taken.Contains($"{name} ({i})")) return $"{name} ({i})";
     }
 
-    private void Add(TerminalView view)
+    private void Add(TerminalView view, bool focus)
     {
         var item = new TabViewItem { Tag = view };
         Dress(item);
@@ -205,10 +229,12 @@ public sealed partial class TerminalPanel : UserControl
         Visibility = Visibility.Visible;
         ShowSelected();
         // Once it is laid out it can take the keyboard.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, view.FocusInput);
+        if (focus) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, view.FocusInput);
+        Remember(true);
     }
 
-    public void Close(TerminalView view)
+    /// <summary>Closes one terminal. Without a word from the user about the panel itself, the next start shows it again.</summary>
+    public void Close(TerminalView view, bool remember = true)
     {
         if (_tabs.TabItems.OfType<TabViewItem>().FirstOrDefault(t => ReferenceEquals(t.Tag, view)) is not { } item) return;
         var (focused, selected) = (view.HasKeyboard, Selected == view);
@@ -219,13 +245,13 @@ public sealed partial class TerminalPanel : UserControl
         _screens.Children.Remove(view);
         if (selected) Choose(Views.LastOrDefault(v => Belongs(v, _main.Current)));
         // The last one takes the panel with it.
-        if (!Views.Any()) { Hide(); if (focused) _main.ActivePanel.FocusList(); return; }
+        if (!Views.Any()) { if (remember) Hide(); else Collapse(); if (focused) _main.ActivePanel.FocusList(); return; }
         ShowSelected();
         if (focused) { if (Selected != null) FocusTerminal(); else _main.ActivePanel.FocusList(); }
     }
 
     /// <summary>Closes the terminals of a session that goes away.</summary>
-    public void CloseFor(SessionTab tab) { foreach (var view in Views.Where(v => v.Tab == tab).ToList()) Close(view); }
+    public void CloseFor(SessionTab tab) { foreach (var view in Views.Where(v => v.Tab == tab).ToList()) Close(view, remember: false); }
     public void CloseAll() { foreach (var view in Views.ToList()) view.Close(); }
 
     /// <summary>Goes to the folder that the panel shows.</summary>
