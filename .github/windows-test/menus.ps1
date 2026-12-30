@@ -17,23 +17,25 @@ function Shot($name) {
 }
 Shot start
 function All { $A::RootElement.FindAll($T::Children, $mine) | ForEach-Object { $_; $_.FindAll($T::Descendants, $C::TrueCondition) } }
-foreach ($menu in 'Options', 'Tabs', 'Commands') {
-  $item = All | Where-Object { $_.Current.Name -eq $menu -and $_.Current.ControlType.ProgrammaticName -like '*MenuItem' } | Select-Object -First 1
-  if (!$item) { "::notice::$menu not found"; continue }
-  $pat = $null
-  if ($item.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pat)) { $pat.Expand() } else { $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
-  Start-Sleep 2
-  Shot $menu
-  $out = foreach ($e in All) { if ($e.Current.ControlType.ProgrammaticName -like '*MenuItem' -and $e.Current.Name -in 'Tabs', 'Command Line', 'Status Bar', 'Synchronize Browsing', 'Default to Remote Tab') { $t = $null; $has = $e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$t); "$($e.Current.Name)=$(if ($has) { $t.Current.ToggleState } else { 'no toggle' })" } }
-  "::notice::$menu states: $($out -join ', ')"
-  if ($menu -eq 'Options') {
-    # Turning an item on through its toggle must change its state.
-    $e = All | Where-Object { $_.Current.Name -eq 'Command Line' -and $_.Current.ControlType.ProgrammaticName -like '*MenuItem' } | Select-Object -First 1
-    $e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep 2
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
-    $pat.Expand(); Start-Sleep 2
-    Shot OptionsAfter
-  }
-  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+function Find($name, $type) { All | Where-Object { $_.Current.Name -eq $name -and $_.Current.ControlType.ProgrammaticName -like "*$type" } | Select-Object -Last 1 }
+function Open($name) {
+  # The bar's own items come first; items of an open menu may have the same name.
+  $item = All | Where-Object { $_.Current.Name -eq $name -and $_.Current.ControlType.ProgrammaticName -like '*MenuItem' } | Select-Object -First 1
+  if (!$item) { "::notice::$name not found"; return }
+  $r = $item.Current.BoundingRectangle; Click ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
 }
+Add-Type 'using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e); }'
+function Click($x, $y) { [M]::SetCursorPos([int]$x, [int]$y) | Out-Null; Start-Sleep -Milliseconds 300; [M]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [M]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2 }
+function State($name) { $e = Find $name 'MenuItem'; $t = $null; if ($e -and $e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$t)) { "$($t.Current.ToggleState)" } else { 'none' } }
+function Escape { [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }
+$close = All | Where-Object { $_.Current.Name -eq 'Close' -and $_.Current.ControlType.ProgrammaticName -like '*Button' -and $_.Current.BoundingRectangle.Y -gt 300 } | Select-Object -First 1
+$close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2
+Open 'Options'; $before = State 'Command Line'
+(Find 'Command Line' 'MenuItem').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep 2; Escape
+Open 'Options'; $toggled = State 'Command Line'; Shot OptionsToggled
+$r = (Find 'Command Line' 'MenuItem').Current.BoundingRectangle; Click ($r.X + 60) ($r.Y + $r.Height / 2)
+Open 'Options'; $clicked = State 'Command Line'; Shot OptionsClicked; Escape
+"::notice::Command Line: before=$before toggled=$toggled clicked=$clicked"
+Open 'Tabs'; Shot Tabs; Escape
+Open 'Commands'; Shot Commands; Escape
 Stop-Process $p
