@@ -8,7 +8,7 @@
     <!-- Address of the newest release in the form of GitHub's "releases/latest". Empty switches the update check off. -->
     <UpdateFeed>https://api.github.com/repos/JamesNMartin/SuperSFTP/releases/latest</UpdateFeed>
     <Product>SuperSFTP</Product>
-    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <Copyright>Copyright © 2026 James Martin. All rights reserved.</Copyright>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

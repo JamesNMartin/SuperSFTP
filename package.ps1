@@ -47,7 +47,7 @@ function Write-Notices([string]$File) {
         Add-Text $name (Split-Path ($crates | Where-Object { $_.name -eq $name -and $_.version -eq $number }).manifest_path) '^license-mit(\.txt)?$'
     }
     Add-Text 'Symbols Nerd Font' $root # the text is in the folder licenses
-    $parts = @("SuperSFTP is licensed under the GNU General Public License, version 3 or later; see LICENSE.txt.`nIt is based on WinSCP, Copyright (c) 2000-2026 Martin Prikryl, https://winscp.net, which has the same license.`n`nIt comes with the following software of others, each under its own license.`nThe notices for the standard library of Rust are in RUST-NOTICES.html.")
+    $parts = @("SuperSFTP is Copyright (c) 2026 James Martin. All rights reserved; see LICENSE.txt.`n`nIt comes with the following software of others, each under its own license.`nThe notices for the standard library of Rust are in RUST-NOTICES.html.")
     foreach ($t in $texts.GetEnumerator()) { $parts += ('=' * 80) + "`n" + (($t.Value | Sort-Object) -join "`n") + "`n" + ('=' * 80) + "`n`n" + $t.Key }
     Set-Content $File ($parts -join "`n`n`n")
 }
