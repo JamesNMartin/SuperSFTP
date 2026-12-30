@@ -1,7 +1,6 @@
 # SuperSFTP
 
-A file transfer client for Windows, based on [WinSCP](https://winscp.net) and rewritten in C# on .NET 11 and WinUI 3, with a terminal in Rust and WinSCP's
-features and two-panel layout. It is not made or endorsed by the WinSCP project.
+A file transfer client for Windows with two panels, written in C# on .NET 11 and WinUI 3, with a terminal in Rust.
 
 ![Main window](docs/main-light.png)
 
@@ -12,7 +11,7 @@ features and two-panel layout. It is not made or endorsed by the WinSCP project.
 - **Sites:** folders, workspaces, bookmarks, import from PuTTY, FileZilla and OpenSSH
 - **Terminal:** a real one below the panels, on the server or on this computer, drawn on the graphics card, with Nerd Font symbols
   and true color for prompts such as Oh My Zsh, Oh My Posh and Starship
-- **Automation:** WinSCP's script language and command line, XML logs, generated scripts and C# code, a library for .NET and COM
+- **Automation:** scripts and a command line, XML logs, generated scripts and C# code, a library for .NET and COM
 - **Keys:** make and convert SSH keys, install them on a server, SSH certificates, agents, Kerberos
 - **Languages:** English, German, French and Spanish
 - **Security:** host key and certificate checks, stored passwords encrypted for your Windows account or with a master password, [encrypted remote files](docs/encrypted-files.md)
@@ -89,12 +88,9 @@ address there, or none, which switches the check off.
 
 ## License
 
-GNU General Public License, version 3 or later; see [LICENSE](LICENSE).
-
-SuperSFTP is based on WinSCP, Copyright (c) 2000-2026 Martin Prikryl, which has the same license. It is a modified version:
-since December 2026, WinSCP's settings, file masks, session addresses, encryption and scripting have been rewritten in C# after
-its [source code](https://github.com/winscp/winscp), and the windows have been made anew. WinSCP's icons are not used, since
-they are not under that license.
+Copyright (c) 2026 James Martin. All rights reserved. You may use the published releases for free, for private and for business
+use. The source code can be read here, but not reused; see [LICENSE](LICENSE). Versions up to 0.1.6 were published under the GNU
+General Public License, version 3 or later, and stay under it.
 
 SSH.NET, FluentFTP, the AWS SDK, .NET, the Windows App SDK, the symbols of Nerd Fonts and others come under their own licenses. The downloads have them in
 `THIRD-PARTY-NOTICES.txt` and `RUST-NOTICES.html`, which `package.ps1` puts together. The folder `licenses` holds those of the font, and those that the NuGet packages leave out.

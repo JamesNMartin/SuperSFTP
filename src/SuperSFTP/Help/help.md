@@ -244,7 +244,7 @@ Local commands get copies of remote files when they need them.
 
 # Scripts | scripting | E943
 
-`SuperSFTP.Console.exe` runs without a window. It understands the scripts and switches of WinSCP.
+`SuperSFTP.Console.exe` runs without a window.
 
 ```
 SuperSFTP.Console.exe /ini=nul /log=C:\logs\web.log /command ^
