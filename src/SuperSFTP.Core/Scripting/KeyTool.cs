@@ -1,58 +1,91 @@
 using SuperSFTP.Core.Config;
-using SuperSFTP.Core.FileSystems;
 
 namespace SuperSFTP.Core.Scripting;
 
-/// <summary>The /keygen switch: converts a private key to PuTTY format, or changes its comment or passphrase.</summary>
+/// <summary>The switch <c>/keygen</c>: makes, converts and changes private keys.</summary>
 public static class KeyTool
 {
-    /// <param name="ask">Asks for a secret; null when nobody can answer.</param>
+    private static readonly Dictionary<string, KeyKind> Kinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [""] = KeyKind.Ed25519, ["ed25519"] = KeyKind.Ed25519, ["rsa"] = KeyKind.Rsa3072, ["rsa3072"] = KeyKind.Rsa3072, ["rsa4096"] = KeyKind.Rsa4096,
+        ["ecdsa"] = KeyKind.NistP256, ["nistp256"] = KeyKind.NistP256, ["nistp384"] = KeyKind.NistP384, ["nistp521"] = KeyKind.NistP521,
+    };
+
+    /// <param name="ask">Asks for a secret, with this label; null when nobody can answer.</param>
+    /// <returns>What was done, for the user.</returns>
     public static async Task<string> RunAsync(Arguments a, Func<string, Task<string?>>? ask)
     {
-        async Task<string> Ask(string text) => ask == null ? throw new ScriptException($"{text.TrimEnd(':', ' ')} is needed, and nobody can be asked.") : await ask(text).ConfigureAwait(false) ?? throw new OperationCanceledException("Cancelled.");
-        var input = a.Value("keygen") ?? a.Positional.FirstOrDefault();
+        async Task<string> Ask(string label, string otherwise) => (ask == null ? null : await ask(label).ConfigureAwait(false)) ?? throw new ScriptException(otherwise);
+        string? Secret(string name) => a.Value(name) is { } text && a.Has("passwordsfromfiles") ? ReadSecret(text) : a.Value(name);
+        async Task<string> NewPassphrase()
+        {
+            if (Secret("changepassphrase") is { } given) return given;
+            var first = await Ask("New passphrase, or nothing for none:", "Give the new passphrase with /changepassphrase=<text>.").ConfigureAwait(false);
+            if (first != await Ask("The new passphrase again:", "The passphrase was not repeated.").ConfigureAwait(false)) throw new ScriptException("The passphrases are not the same.");
+            return first;
+        }
+
         var output = a.Value("output");
+        if (a.Has("generate"))
+        {
+            if (!Kinds.TryGetValue(a.Value("generate") ?? "", out var kind)) throw new ScriptException($"Unknown type of key '{a.Value("generate")}'. Known are {string.Join(", ", Kinds.Keys.Where(k => k.Length > 0))}.");
+            if (string.IsNullOrEmpty(output)) throw new ScriptException("Specify the file for the key with /output.");
+            RefuseToReplace(output);
+            var made = SshKeyFile.Generate(kind, a.Value("comment") ?? $"{kind.ToString().ToLowerInvariant()}-{DateTime.Now:yyyyMMdd}");
+            made.Save(output, a.Has("changepassphrase") ? await NewPassphrase().ConfigureAwait(false) : Secret("passphrase") ?? "");
+            return $"The key was saved to '{output}'.\n{Describe(made)}";
+        }
+
+        var file = a.Value("keygen") ?? a.Positional.FirstOrDefault() ?? throw new ScriptException("Specify the private key file after /keygen, or /generate for a new key.");
+        if (!File.Exists(file)) throw new ScriptException($"The file '{file}' does not exist.");
+        var passphrase = Secret("passphrase");
         SshKeyFile key;
-        var passphrase = a.Value("passphrase");
-        if (a.Value("generate") is { } type || (type = a.Has("generate") ? "" : null) != null)
+        try { key = SshKeyFile.Load(file, passphrase); }
+        catch (PassphraseException) when (passphrase == null)
         {
-            if (input != null) throw new ScriptException("Name the new key file with /output.");
-            var kind = type.ToLowerInvariant() switch
-            {
-                "" or "ed25519" => KeyKind.Ed25519, "rsa" or "rsa3072" => KeyKind.Rsa3072, "rsa4096" => KeyKind.Rsa4096, "ecdsa" or "ecdsa256" => KeyKind.NistP256, "ecdsa384" => KeyKind.NistP384, "ecdsa521" => KeyKind.NistP521,
-                _ => throw new ScriptException($"Unknown key type '{type}'. Use ed25519, rsa, rsa4096, ecdsa, ecdsa384 or ecdsa521."),
-            };
-            if (output == null) throw new ScriptException("Name the new key file with /output.");
-            key = SshKeyFile.Generate(kind, $"{type.ToLowerInvariant() switch { "" => "ed25519", var t => t }}-key-{DateTime.Now:yyyyMMdd}");
+            passphrase = await Ask($"Passphrase of '{Path.GetFileName(file)}':", $"'{file}' is protected. Give its passphrase with /passphrase=<text>.").ConfigureAwait(false);
+            key = LoadWith(file, passphrase);
         }
-        else
+        catch (PassphraseException e) { throw new ScriptException(e.Message, e); }
+
+        var isPutty = File.ReadLines(file).FirstOrDefault()?.StartsWith("PuTTY-User-Key-File-", StringComparison.Ordinal) == true;
+        var changes = a.Has("changepassphrase") || a.Has("comment") || a.Has("certificate");
+        if (string.IsNullOrEmpty(output))
         {
-            if (input == null) throw new ScriptException("Usage: /keygen <key file> [/output=<file>] [/comment=<text>] [/certificate=<file>] [/changepassphrase[=<new>]] [/passphrase=<current>]\n       /keygen /generate[=<type>] /output=<file> [/comment=<text>] [/certificate=<file>] [/changepassphrase[=<new>]]");
-            if (!File.Exists(input)) throw new ScriptException($"Key file '{input}' does not exist.");
-            try { key = SshKeyFile.Load(input, passphrase); }
-            catch (PassphraseException) when (passphrase == null) { key = SshKeyFile.Load(input, passphrase = await Ask($"Passphrase for key '{Path.GetFileName(input)}': ").ConfigureAwait(false)); }
-            if (output == null && a.Value("comment") == null && !a.Has("changepassphrase") && !a.Has("certificate"))
-            {
-                var isPutty = File.ReadLines(input).FirstOrDefault()?.StartsWith("PuTTY-User-Key-File-", StringComparison.Ordinal) == true;
-                return $"{(isPutty ? "PuTTY key file" : "Private key, not in PuTTY format")}\nComment:     {key.Comment}\nFingerprint: {key.Fingerprint}\nPublic key:  {key.PublicLine}{(key.CertificateLine is { } line ? $"\nCertificate: {line}" : "")}";
-            }
-            output ??= input;
+            if (!changes) return $"{(isPutty ? "PuTTY key file" : "Private key in another format than PuTTY's")}: {file}\n{Describe(key)}";
+            if (!isPutty) throw new ScriptException("This key is not in PuTTY's format. Specify the file for the converted key with /output.");
+            output = file;
         }
-        var same = input != null && string.Equals(Path.GetFullPath(input), Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase);
-        if (!same && File.Exists(output)) throw new ScriptException($"'{output}' already exists. Delete it first, or choose another name.");
+        else if (!Path.GetFullPath(output).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)) RefuseToReplace(output);
+
         if (a.Value("comment") is { } comment) key.Comment = comment;
-        if (a.Has("certificate")) key.SetCertificate(a.Value("certificate") ?? "");
-        var next = passphrase ?? "";
-        if (a.Has("changepassphrase"))
+        if (a.Value("certificate") is { } certificate)
         {
-            if (a.Value("changepassphrase") is { } given) next = given;
-            else
-            {
-                next = await Ask("New passphrase (empty for none): ").ConfigureAwait(false);
-                if (next != await Ask("The same passphrase again: ").ConfigureAwait(false)) throw new ScriptException("The two passphrases differ.");
-            }
+            if (certificate.Length > 0 && !File.Exists(certificate)) throw new ScriptException($"The file '{certificate}' does not exist.");
+            key.SetCertificate(certificate);
         }
-        key.Save(output, next);
-        return $"The key was written to '{output}'{(next.Length == 0 ? ", without a passphrase" : "")}.\nFingerprint: {key.Fingerprint}\nPublic key:  {key.PublicLine}";
+        key.Save(output, a.Has("changepassphrase") ? await NewPassphrase().ConfigureAwait(false) : passphrase ?? "");
+        return $"The key was saved to '{output}'.\n{Describe(key)}";
+    }
+
+    private static SshKeyFile LoadWith(string file, string passphrase)
+    {
+        try { return SshKeyFile.Load(file, passphrase); }
+        catch (PassphraseException e) { throw new ScriptException(e.Message, e); }
+    }
+
+    /// <summary>A key that is written over is lost for good.</summary>
+    private static void RefuseToReplace(string file)
+    {
+        if (File.Exists(file)) throw new ScriptException($"The file '{file}' exists already. Choose another name, so that no key gets lost.");
+    }
+
+    private static string Describe(SshKeyFile key) => $"Fingerprint: {key.Fingerprint}\nPublic key: {key.PublicLine}{(key.CertificateLine == null ? "" : "\nWith a certificate")}";
+
+    /// <summary>The first line of a file that holds a password.</summary>
+    internal static string ReadSecret(string file)
+    {
+        try { return File.ReadLines(file).FirstOrDefault() ?? ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ScriptException($"The password cannot be read from '{file}'. {e.Message}", e); }
     }
 }

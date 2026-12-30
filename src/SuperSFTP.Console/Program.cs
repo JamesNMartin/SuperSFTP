@@ -37,10 +37,15 @@ try
         var master = await host.PromptAsync("Master password", "Saved passwords are protected by a master password.", [new("Master password: ", false)], default);
         if (master == null || !config.UnlockMasterPassword(master[0])) { Console.Error.WriteLine("The master password is needed to use this configuration."); return 1; }
     }
-    if (a.Value("loglevel") is { } level && int.TryParse(level.TrimEnd('*'), out var l)) config.Settings.LogLevel = l;
+    if (a.Value("loglevel") is { } level && int.TryParse(level.TrimEnd('*', '-'), out var l)) (config.Settings.LogLevel, config.Settings.LogSensitive) = (l, level.EndsWith('*') || (config.Settings.LogSensitive && !level.EndsWith("*-", StringComparison.Ordinal)));
 
     await using var script = new ScriptEngine(config, host);
-    if (a.Value("log") is { } log) script.LogPath = log;
+    if (a.Value("log") is { } log)
+    {
+        // The ending says which kind of log is meant.
+        if (log.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) script.Xml = new XmlLog(log) { Groups = a.Has("xmlgroups") };
+        else script.LogPath = log;
+    }
     if (a.Value("xmllog") is { } xml) script.Xml = new XmlLog(xml) { Groups = a.Has("xmlgroups") };
 
     if (a.List("batchsettings") is { } batch) { foreach (var text in SiteTools.BatchSettings(config, batch)) Console.WriteLine(text); return 0; }

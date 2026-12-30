@@ -1,122 +1,114 @@
+using System.Globalization;
+using System.Text;
 using System.Xml;
-using SuperSFTP.Core.Files;
-using SuperSFTP.Core.Sync;
+using System.Xml.Linq;
 
 namespace SuperSFTP.Core.Scripting;
 
-/// <summary>Told what a script does: for the XML log, and for programs that drive the engine.</summary>
-public interface IActionLog : IDisposable
+/// <summary>Writes what was done to a file that programs can read.</summary>
+public sealed class XmlLog(string path) : IDisposable
 {
-    void BeginSession(string name);
-    void BeginGroup(string command);
-    void EndGroup();
-    void Action(string name, IEnumerable<(string Name, string Value)> parameters, string? error = null, IEnumerable<FileItem>? files = null, FileItem? file = null);
-    void Failure(string message);
-    void Difference(SyncItem item);
-    /// <summary>All that belongs to the transfer of a file was reported.</summary>
-    void FileDone(string source) { }
-}
+    public const string Namespace = "urn:supersftp:session:1";
+    private static readonly XNamespace Ns = Namespace;
 
-/// <summary>Writes the operations of a script in WinSCP's XML log format, so existing consumers keep working.</summary>
-public sealed class XmlLog : IActionLog
-{
-    public const string Namespace = "http://winscp.net/schema/session/1.0";
-    private readonly XmlWriter _writer;
-    private bool _inSession, _inGroup;
+    private readonly Lock _gate = new();
+    private XmlWriter? _writer;
+    private (string Name, DateTime Start)? _group;
+    private bool _groupOpen, _closed;
+
+    /// <summary>Puts what one command does into an element of its own.</summary>
     public bool Groups { get; init; }
+    /// <summary>For the first element, which is written with the first entry.</summary>
+    public string SessionName { get; set; } = "";
 
-    public XmlLog(string path)
+    /// <summary>Begins a group, which is only written when something is put into it.</summary>
+    public void BeginGroup(string name) { lock (_gate) { CloseGroup(); if (Groups) _group = (name, DateTime.UtcNow); } }
+    public void EndGroup() { lock (_gate) CloseGroup(); }
+
+    private void CloseGroup()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        _writer = XmlWriter.Create(path, new XmlWriterSettings { Indent = true, CloseOutput = true, CheckCharacters = false });
+        if (_groupOpen) { _writer!.WriteEndElement(); _writer.Flush(); }
+        (_group, _groupOpen) = (null, false);
+    }
+
+    /// <summary>An element that holds one value.</summary>
+    public static XElement Value(string name, object? value) => new(Ns + name, new XAttribute("value", Text(value)));
+    /// <summary>An element with others in it.</summary>
+    public static XElement Element(string name, params IEnumerable<object?> content) => new(Ns + name, content);
+
+    private static string Text(object? value) => value switch
+    {
+        null => "",
+        DateTime time => time.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
+        IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
+        _ => Clean(value.ToString()!),
+    };
+
+    /// <summary>Replaces characters that XML cannot hold, which the output of commands may have.</summary>
+    private static string Clean(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (i + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i])) result.Append(text, i++, 2);
+            else result.Append(XmlConvert.IsXmlChar(text[i]) ? text[i] : '\uFFFD');
+        }
+        return result.ToString();
+    }
+
+    /// <summary>Writes one operation, with its result at the end.</summary>
+    /// <param name="error">Null when it worked.</param>
+    public void Write(string operation, string? error, params IEnumerable<XElement?> details) =>
+        Write(new XElement(Ns + operation, details, new XElement(Ns + "result", new XAttribute("success", error == null), error == null ? null : Message(error))));
+
+    /// <summary>Writes that a command failed.</summary>
+    public void Failure(string message) => Write(new XElement(Ns + "failure", Message(message)));
+
+    private static XElement Message(string text) => new(Ns + "message", Clean(text));
+
+    /// <summary>Writes an element made with <see cref="Element"/>.</summary>
+    public void Write(XElement element)
+    {
+        lock (_gate)
+        {
+            if (_closed) return;
+            Open();
+            if (_group is { } group && !_groupOpen)
+            {
+                _writer!.WriteStartElement("group", Namespace);
+                _writer.WriteAttributeString("name", Clean(group.Name));
+                _writer.WriteAttributeString("start", Text(group.Start));
+                _groupOpen = true;
+            }
+            element.WriteTo(_writer!);
+            // A reader may look while the script runs, and what is done must be known when it is stopped.
+            _writer!.Flush();
+        }
+    }
+
+    private void Open()
+    {
+        if (_writer != null) return;
+        var full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var stream = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read);
+        _writer = XmlWriter.Create(stream, new() { Indent = true, Encoding = new UTF8Encoding(false), CloseOutput = true });
         _writer.WriteStartDocument();
-    }
-
-    internal static string Time(DateTime utc) => utc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
-    private void Element(string name, string value) { _writer.WriteStartElement(name, Namespace); _writer.WriteAttributeString("value", value); _writer.WriteEndElement(); }
-
-    public void BeginSession(string name)
-    {
-        // A document has one root, so a second session of the same script continues in the first one's element.
-        if (_inSession) return;
         _writer.WriteStartElement("session", Namespace);
-        _writer.WriteAttributeString("name", name);
-        _writer.WriteAttributeString("start", Time(DateTime.UtcNow));
-        _inSession = true;
-    }
-
-    public void BeginGroup(string command)
-    {
-        if (!Groups || !_inSession || _inGroup) return;
-        _writer.WriteStartElement("group", Namespace);
-        _writer.WriteAttributeString("name", command);
-        _writer.WriteAttributeString("start", Time(DateTime.UtcNow));
-        _inGroup = true;
-    }
-
-    public void EndGroup() { if (_inGroup) { _writer.WriteEndElement(); _inGroup = false; } _writer.Flush(); }
-
-    public void Action(string name, IEnumerable<(string Name, string Value)> parameters, string? error = null, IEnumerable<FileItem>? files = null, FileItem? file = null)
-    {
-        if (!_inSession) return;
-        _writer.WriteStartElement(name, Namespace);
-        foreach (var (n, v) in parameters) Element(n, v);
-        if (files != null)
-        {
-            _writer.WriteStartElement("files", Namespace);
-            foreach (var f in files) WriteFile(f, true);
-            _writer.WriteEndElement();
-        }
-        if (file != null) WriteFile(file, false);
-        _writer.WriteStartElement("result", Namespace);
-        _writer.WriteAttributeString("success", error == null ? "true" : "false");
-        if (error != null) _writer.WriteElementString("message", Namespace, error);
-        _writer.WriteEndElement();
-        _writer.WriteEndElement();
-        _writer.Flush();
-    }
-
-    public void Failure(string message)
-    {
-        if (!_inSession) BeginSession("");
-        _writer.WriteStartElement("failure", Namespace);
-        _writer.WriteElementString("message", Namespace, message);
-        _writer.WriteEndElement();
-        _writer.Flush();
-    }
-
-    public void Difference(SyncItem item)
-    {
-        var parameters = new List<(string, string)> { ("action", item.Action.ToString().ToLowerInvariant()) };
-        foreach (var f in new[] { item.Action is SyncAction.DownloadNew or SyncAction.DeleteRemote ? null : item.Local, item.Action is SyncAction.UploadNew or SyncAction.DeleteLocal ? null : item.Remote })
-        {
-            if (f == null) continue;
-            parameters.Add(("type", f.IsDirectory ? "D" : "-"));
-            parameters.Add(("filename", f.FullPath));
-            if (!f.IsDirectory) parameters.Add(("size", f.Size.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            if (f.Modified is { } time) parameters.Add(("modification", Time(time)));
-        }
-        Action("difference", parameters);
-    }
-
-    private void WriteFile(FileItem f, bool withName)
-    {
-        _writer.WriteStartElement("file", Namespace);
-        if (withName) Element("filename", f.Name);
-        Element("type", f.Kind switch { FileKind.Directory => "D", FileKind.Link => "L", _ => "-" });
-        if (!f.IsDirectory) Element("size", f.Size.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (f.Modified is { } time) Element("modification", Time(time));
-        if (f.Permissions is { } p) Element("permissions", p.ToString());
-        if (f.Owner.Length > 0) Element("owner", f.Owner);
-        if (f.Group.Length > 0) Element("group", f.Group);
-        _writer.WriteEndElement();
+        _writer.WriteAttributeString("name", Clean(SessionName));
+        _writer.WriteAttributeString("start", Text(DateTime.UtcNow));
     }
 
     public void Dispose()
     {
-        EndGroup();
-        if (!_inSession) BeginSession("");
-        _writer.WriteEndDocument();
-        _writer.Dispose();
+        lock (_gate)
+        {
+            if (_closed) return;
+            Open();
+            CloseGroup();
+            _closed = true;
+            _writer!.WriteEndDocument();
+            _writer.Dispose();
+        }
     }
 }
