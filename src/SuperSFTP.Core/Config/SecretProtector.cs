@@ -67,6 +67,7 @@ public sealed class SecretProtector
             }
             if (!value.StartsWith(MasterPrefix, StringComparison.Ordinal) || _masterKey == null) return false;
             var data = Convert.FromBase64String(value[MasterPrefix.Length..]).AsSpan();
+            if (data.Length < 28) return false;
             var plain = new byte[data.Length - 28];
             using var aes = new AesGcm(_masterKey, 16);
             aes.Decrypt(data[..12], data[28..], data[12..28], plain);

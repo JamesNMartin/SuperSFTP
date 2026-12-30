@@ -196,7 +196,9 @@ public sealed class CustomCommandTemplate
         if (_local)
         {
             // Two quotes are one for most programs, and cmd.exe stays inside of the quotes.
-            value = value.Replace("\"", "\"\"");
+            // It replaces %NAME% even there, and the value of a variable could end the quotes. Its own way to write "%" works in
+            // batch files only, so each one is followed by a variable part of no length, which cuts every name short.
+            value = value.ReplaceLineEndings(" ").Replace("\"", "\"\"").Replace("%", "%%cd:~,%");
             return quote == '\0' ? $"\"{value}\"" : value;
         }
         if (quote == '\0') return RemotePath.ShellQuote(value);

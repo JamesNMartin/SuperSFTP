@@ -352,9 +352,9 @@ public sealed partial class MainWindow
             case OnceDone.ShutDown:
             {
                 // Leave a chance to stop it.
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown", "/s /t 60") { CreateNoWindow = true })?.Dispose();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Launch.SystemFile("shutdown.exe"), "/s /t 60") { CreateNoWindow = true })?.Dispose();
                 if ((await Messages.AskAsync(this, "Shutting down", "All transfers are finished. The computer shuts down in one minute.", ["Cancel shutdown", "Continue"])).Button == 0)
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown", "/a") { CreateNoWindow = true })?.Dispose();
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Launch.SystemFile("shutdown.exe"), "/a") { CreateNoWindow = true })?.Dispose();
                 break;
             }
         }

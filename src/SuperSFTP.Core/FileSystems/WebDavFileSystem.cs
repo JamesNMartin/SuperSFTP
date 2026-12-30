@@ -165,7 +165,9 @@ public sealed class WebDavFileSystem(ConnectionContext context) : RemoteFileSyst
         using var response = await SendCheckedAsync(PropFind, path, ct, r => { r.Headers.Add("Depth", depth.ToString(CultureInfo.InvariantCulture)); r.Content = Xml(ListBody); }).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         XDocument document;
-        try { document = await XDocument.LoadAsync(stream, LoadOptions.None, ct).ConfigureAwait(false); }
+        // Entities could blow a small answer up until the memory is full.
+        using var reader = System.Xml.XmlReader.Create(stream, new System.Xml.XmlReaderSettings { Async = true, DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+        try { document = await XDocument.LoadAsync(reader, LoadOptions.None, ct).ConfigureAwait(false); }
         catch (System.Xml.XmlException e) { throw new FileSystemException(L.F($"The server sent an invalid listing for '{path}'."), e); }
         var result = new List<(string, FileItem, XElement)>();
         foreach (var entry in document.Descendants(Dav + "response"))

@@ -97,7 +97,7 @@ public sealed class S3FileSystem(ConnectionContext context) : RemoteFileSystem
                 ConnectTimeout = context.Interaction is NoInteraction ? context.ConnectTimeout : Timeout.InfiniteTimeSpan, // as for WebDAV
                 AllowAutoRedirect = false, ConnectCallback = Dialer.ForHttp(context),
             };
-            handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) => errors == System.Net.Security.SslPolicyErrors.None
+            handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) => errors == System.Net.Security.SslPolicyErrors.None && context.Data.SshHostKey.Length == 0
                 || FtpFileSystem.CheckCertificateAsync(context, certificate, errors.ToString(), CancellationToken.None).GetAwaiter().GetResult();
             return new HttpClient(WebDavFileSystem.WithProxy(handler, context.Data)) { Timeout = Timeout.InfiniteTimeSpan };
         }

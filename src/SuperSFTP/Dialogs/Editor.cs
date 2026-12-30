@@ -140,7 +140,7 @@ public sealed class EditorManager
         {
             // Files without an association get the "Open with" dialog instead of an error.
             try { Launch.Open(file.LocalPath); }
-            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1155) { Process.Start(new ProcessStartInfo("rundll32.exe", $"shell32.dll,OpenAs_RunDLL {file.LocalPath}"))?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1155) { Process.Start(new ProcessStartInfo(Launch.SystemFile("rundll32.exe"), $"shell32.dll,OpenAs_RunDLL {file.LocalPath}"))?.Dispose(); }
             return;
         }
         var command = Environment.ExpandEnvironmentVariables(preference.ExternalCommand).Trim();

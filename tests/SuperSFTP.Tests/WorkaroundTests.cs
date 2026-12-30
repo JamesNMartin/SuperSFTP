@@ -62,6 +62,16 @@ public class WorkaroundTests
     }
 
     [Fact]
+    public async Task WeakAlgorithmsComeLastOrNotAtAll()
+    {
+        var offer = await OfferAsync("OpenSSH_9.9");
+        Assert.DoesNotContain("group1-sha1", offer.Kex);
+        var ciphers = offer.Ciphers.Split(',').ToList();
+        Assert.True(ciphers.FindIndex(c => c.EndsWith("-cbc")) > ciphers.FindLastIndex(c => !c.EndsWith("-cbc")), offer.Ciphers);
+        Assert.Contains("group1-sha1", (await OfferAsync("OpenSSH_9.9", ("KEX", "ecdh,dh-group1-sha1"))).Kex);
+    }
+
+    [Fact]
     public async Task NothingIsSentBeforeTheGreeting()
     {
         Assert.True((await OfferAsync("Old_1.0")).Early > 0);

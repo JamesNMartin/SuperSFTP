@@ -127,7 +127,7 @@ public sealed class LocalFileSystem : IFileSystem
         {
             StartInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe")
             {
-                Arguments = $"/s /c \"{command}\"", WorkingDirectory = workingDirectory ?? "", UseShellExecute = false, CreateNoWindow = true,
+                Arguments = $"/e:on /v:off /s /c \"{command}\"", WorkingDirectory = workingDirectory ?? "", UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,
             },
         };

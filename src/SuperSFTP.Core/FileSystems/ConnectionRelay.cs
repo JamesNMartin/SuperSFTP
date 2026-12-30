@@ -11,7 +11,7 @@ namespace SuperSFTP.Core.FileSystems;
 /// command, for the proxy types the protocol libraries cannot use themselves. It can also hold back what the
 /// client says until the server has spoken, for servers that drop what comes before their greeting.
 /// </summary>
-internal sealed class ConnectionRelay : IAsyncDisposable
+internal sealed partial class ConnectionRelay : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
@@ -26,6 +26,7 @@ internal sealed class ConnectionRelay : IAsyncDisposable
     public ConnectionRelay(SessionData data, string host, int port, bool direct = false)
     {
         (_data, _host, _port, _direct) = (data, host, port, direct);
+        if (!direct && !IsHostName(host)) throw new FileSystemException("The host name has characters that a proxy command cannot take.");
         _listener.Start();
         _ = AcceptAsync();
     }
@@ -43,9 +44,17 @@ internal sealed class ConnectionRelay : IAsyncDisposable
         catch (Exception e) when (e is OperationCanceledException or SocketException or ObjectDisposedException) { }
     }
 
-    private string Expand(string command) => command
-        .Replace("%host", _host).Replace("%port", _port.ToString()).Replace("%user", _data.ProxyUsername).Replace("%pass", _data.ProxyPassword)
-        .Replace("%proxyhost", _data.ProxyHost).Replace("%proxyport", _data.ProxyPort.ToString());
+    [System.Text.RegularExpressions.GeneratedRegex("%(proxyhost|proxyport|host|port|user|pass)")] private static partial System.Text.RegularExpressions.Regex Pattern();
+
+    /// <summary>All at once, so that a value with a pattern in it stays as it is.</summary>
+    private string Expand(string command) => Pattern().Replace(command, m => m.Groups[1].Value switch
+    {
+        "host" => _host,
+        "port" => _port.ToString(), "user" => _data.ProxyUsername, "pass" => _data.ProxyPassword, "proxyhost" => _data.ProxyHost, _ => _data.ProxyPort.ToString(),
+    });
+
+    /// <summary>The host may come from somebody else's address, and cmd.exe or the program would take other characters for more than a name.</summary>
+    private static bool IsHostName(string host) => !host.StartsWith('-') && host.Count(c => c == '%') <= 1 && host.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' or ':' or '%');
 
     private async Task ForwardAsync(TcpClient client)
     {

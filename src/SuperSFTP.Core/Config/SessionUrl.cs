@@ -50,6 +50,9 @@ public static class SessionUrl
         if (at >= 0) ReadLogin(server[..at], data, untrusted);
         var port = ReadHost(server[(at + 1)..], data);
         if (data.HostName.Length == 0) throw new FormatException(L.T("No host name was specified."));
+        // Other programs get the host and the user on their command line, and protocols send them in lines of their own.
+        if (data.HostName.StartsWith('-') || data.HostName.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || "\"'`<>|&^;$!()\\".Contains(c)) || data.UserName.Any(char.IsControl) || data.Password.Any(char.IsControl))
+            throw new FormatException(L.T("The address has characters that are not allowed in a host name or a login."));
         if (scheme is "http" or "https" && IsS3(data.HostName)) data.FSProtocol = FileProtocol.S3;
         data.PortNumber = port ?? data.DefaultPort;
         return new(data, ReadPath(path, data), false);

@@ -9,8 +9,11 @@ internal static class Launch
 {
     public static void Open(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = File.Exists(target) ? Path.GetDirectoryName(target) : "" })?.Dispose();
 
+    /// <summary>A program of Windows, by its full path: a bare name could start a file of that name from the current folder.</summary>
+    public static string SystemFile(string program) => Path.Combine(Environment.SystemDirectory, program);
+
     /// <summary>Runs a command in a console window that stays open.</summary>
-    public static void CommandPrompt(string command, string directory) => Process.Start(new ProcessStartInfo("cmd.exe") { Arguments = $"/s /k \"{command}\"", WorkingDirectory = directory, UseShellExecute = true })?.Dispose();
+    public static void CommandPrompt(string command, string directory) => Process.Start(new ProcessStartInfo(SystemFile("cmd.exe")) { Arguments = $"/e:on /v:off /s /k \"{command}\"", WorkingDirectory = directory, UseShellExecute = true })?.Dispose();
 
     /// <summary>Opens the session in the configured terminal, PuTTY, or the OpenSSH client of Windows. Passwords are never put on a command line.</summary>
     public static void Terminal(SessionData s, string directory)

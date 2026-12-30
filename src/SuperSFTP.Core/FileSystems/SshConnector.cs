@@ -240,19 +240,37 @@ internal sealed partial class SshConnector(ConnectionContext context) : IAsyncDi
     [System.Text.RegularExpressions.GeneratedRegex(@"^OpenSSH_2\.[235]")] private static partial System.Text.RegularExpressions.Regex OldGroupExchange();
 
     /// <summary>Applies the cipher list: earlier is preferred, everything after WARN is disabled.</summary>
-    private void OrderCiphers(ConnectionInfo info) => Reorder(info.Encryptions, _data.Cipher, group => group switch
+    private void OrderCiphers(ConnectionInfo info)
+    {
+        Reorder(info.Encryptions, _data.Cipher, CipherGroup);
+        // CBC lets an attacker on the line learn parts of the text (CVE-2008-5161), so it is only for servers that know nothing better.
+        foreach (var old in info.Encryptions.Where(a => a.Key.EndsWith("-cbc", StringComparison.Ordinal)).ToList())
+        {
+            info.Encryptions.Remove(old.Key);
+            info.Encryptions.Add(old.Key, old.Value);
+        }
+    }
+
+    private static Func<string, bool> CipherGroup(string group) => group switch
     {
         "aes" => n => n.StartsWith("aes", StringComparison.Ordinal) && !n.Contains("gcm"),
         "aesgcm" => n => n.Contains("gcm"), "chacha20" => n => n.StartsWith("chacha20", StringComparison.Ordinal), "3des" => n => n.StartsWith("3des", StringComparison.Ordinal), _ => _ => false,
-    });
+    };
 
-    private void OrderKeyExchange(ConnectionInfo info) => Reorder(info.KeyExchangeAlgorithms, _data.KEX, group => group switch
+    private void OrderKeyExchange(ConnectionInfo info)
+    {
+        // The group of 1024 bits can be broken with enough effort (CVE-2015-4000), so only a site that names it uses it.
+        if (_data.KEX.Length == 0) info.KeyExchangeAlgorithms.Remove("diffie-hellman-group1-sha1");
+        Reorder(info.KeyExchangeAlgorithms, _data.KEX, KeyExchangeGroup);
+    }
+
+    private static Func<string, bool> KeyExchangeGroup(string group) => group switch
     {
         "mlkem-curve25519" => n => n.StartsWith("mlkem", StringComparison.Ordinal), "ntru-curve25519" => n => n.StartsWith("sntrup", StringComparison.Ordinal),
         "ecdh" => n => n.StartsWith("ecdh", StringComparison.Ordinal) || n.StartsWith("curve25519", StringComparison.Ordinal),
         "dh-gex-sha1" => n => n.Contains("group-exchange"), "dh-group14-sha1" => n => n.Contains("group14"), "dh-group16-sha512" => n => n.Contains("group16"),
         "dh-group18-sha512" => n => n.Contains("group18"), "dh-group1-sha1" => n => n.EndsWith("group1-sha1", StringComparison.Ordinal), _ => _ => false,
-    });
+    };
 
     private static void Reorder<T>(IOrderedDictionary<string, T> algorithms, string preference, Func<string, Func<string, bool>> group)
     {

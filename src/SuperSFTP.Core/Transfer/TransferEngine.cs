@@ -280,7 +280,8 @@ public sealed class TransferEngine
         };
         // Server names are untrusted: whatever they contain must stay a plain name inside the target folder.
         if (_to.IsLocal && (_options.ReplaceInvalidCharacters || name.IndexOfAny(['/', '\\', ':']) >= 0)) name = LocalFileSystem.ToValidName(name);
-        if (name is "" or "." or ".." || (!_to.IsLocal && name.Contains('/'))) throw new FileSystemException(L.F($"'{item.Name}' is not a valid target name."));
+        // Windows leaves dots and spaces at the end out, so ".. " would be the folder above.
+        if (name is "" or "." or ".." || (_to.IsLocal && name.Trim('.', ' ').Length == 0) || (!_to.IsLocal && name.Contains('/'))) throw new FileSystemException(L.F($"'{item.Name}' is not a valid target name."));
         return name;
     }
 

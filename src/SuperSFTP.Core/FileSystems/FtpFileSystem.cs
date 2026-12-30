@@ -31,6 +31,7 @@ public sealed class FtpFileSystem(ConnectionContext context) : RemoteFileSystem
         _client?.Dispose();
         var password = context.AcceptedPassword ?? _data.Password;
         var anonymous = _data.UserName.Length == 0;
+        foreach (var text in (string[])[_data.HostName, _data.UserName, _data.FtpAccount]) CheckLine(text);
         for (var attempt = 0; ; attempt++)
         {
             if (!anonymous && (password.Length == 0 || attempt > 0))
@@ -38,6 +39,7 @@ public sealed class FtpFileSystem(ConnectionContext context) : RemoteFileSystem
                 var answer = await context.Interaction.PromptAsync("Password", L.F($"Enter the password for {_data.UserName}@{_data.HostName}"), [new("Password:", false)], ct).ConfigureAwait(false);
                 password = answer?[0] ?? throw new OperationCanceledException("Login was cancelled.");
             }
+            CheckLine(password);
             var user = anonymous ? "anonymous" : _data.UserName;
             var proxy = _data.ProxyFor(_data.HostName);
             // SOCKS4 proxies take an address; not all of them look names up.
@@ -104,9 +106,12 @@ public sealed class FtpFileSystem(ConnectionContext context) : RemoteFileSystem
         // TLS 1.3 servers send session tickets that an uploading client never reads; closing the data connection then resets it
         // and the server reports a failed transfer. Use 1.3 only when the site demands it.
         c.SslProtocols = _data.MinTlsVersion >= 13 ? SslProtocols.Tls13 : TlsVersions(_data) & ~SslProtocols.Tls13;
+        // The address in the answer to PASV can lead anywhere, so only a site that asks for it uses it. An address of the server's own is
+        // the one that is connected already. Behind a proxy, only EPSV reaches servers with IPv6, and the proxy makes the connection.
         c.DataConnectionType = !_data.FtpPasvMode ? FtpDataConnectionType.AutoActive : _data.FtpForcePasvIp2 switch
         {
-            AutoSwitch.On => FtpDataConnectionType.PASVEX, AutoSwitch.Off => FtpDataConnectionType.PASV, _ => FtpDataConnectionType.AutoPassive,
+            AutoSwitch.On => FtpDataConnectionType.PASVEX, AutoSwitch.Off => FtpDataConnectionType.PASV,
+            _ => _data.ProxyFor(_data.HostName) == ProxyKind.None ? FtpDataConnectionType.PASVEX : FtpDataConnectionType.AutoPassive,
         };
         c.InternetProtocolVersions = _data.AddressFamily switch { IpFamily.IPv4 => FtpIpVersion.IPv4, IpFamily.IPv6 => FtpIpVersion.IPv6, _ => FtpIpVersion.ANY };
         c.TimeConversion = FtpDate.UTC;
@@ -162,8 +167,15 @@ public sealed class FtpFileSystem(ConnectionContext context) : RemoteFileSystem
         return context.CheckTrustAsync(context.Data.HostName, context.Data.PortNumber, "TLS certificate", fingerprint, details, context.Data.SshHostKey, ct);
     }
 
+    /// <summary>A line break in a name would end the command, and what follows it would be a command of its own.</summary>
+    private static void CheckLine(string text)
+    {
+        if (text.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0) throw new FileSystemException("FTP cannot send names or commands with line breaks.");
+    }
+
     private async Task<T> Run<T>(string path, Func<AsyncFtpClient, Task<T>> action, CancellationToken ct)
     {
+        CheckLine(path);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -252,6 +264,7 @@ public sealed class FtpFileSystem(ConnectionContext context) : RemoteFileSystem
 
     public override Task RenameAsync(string from, string to, CancellationToken ct = default) => Run(from, async c =>
     {
+        CheckLine(to);
         try { await c.Rename(from, to, ct).ConfigureAwait(false); }
         catch (FtpCommandException) when (from != to)
         {
