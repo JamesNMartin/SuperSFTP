@@ -1,6 +1,7 @@
 #!/bin/bash
 # Temporary. The servers of tests/server/Dockerfile and s3.Dockerfile without Docker, on the ports of compose.yaml.
 set -e
+if [ "$1" = install ]; then
 cd "$(dirname "$0")/../../tests/server"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
@@ -14,10 +15,13 @@ echo 'Listen 0.0.0.0:8088' >> /etc/apache2/ports.conf
 sed 's/\r$//' vsftpd.conf > /etc/vsftpd.conf; echo 'listen_port=2121' >> /etc/vsftpd.conf
 printf 'Port 22\nPort 2222\nPasswordAuthentication yes\nKbdInteractiveAuthentication yes\nAllowTcpForwarding yes\n' > /etc/ssh/sshd_config.d/test.conf
 python3 -m venv /opt/moto; /opt/moto/bin/pip install -q 'moto[server,s3]'
+exit
+fi
+mkdir -p /run/sshd /var/run/vsftpd/empty
 /usr/sbin/sshd
 vsftpd /etc/vsftpd.conf &
 (. /etc/apache2/envvars; mkdir -p $APACHE_RUN_DIR $APACHE_LOCK_DIR; apache2 -k start) || true
 sleep 2; ss -ltn >&2
 /opt/moto/bin/moto_server -H 0.0.0.0 -p 9100 >/dev/null 2>&1 &
-echo ready > /ready
+echo ready > /run/ready
 sleep infinity

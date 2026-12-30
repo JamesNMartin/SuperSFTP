@@ -38,9 +38,6 @@ jobs:
       - name: Test with servers in WSL
         run: |
           $env:WSL_UTF8 = 1
-          # Without this, a relay between Windows and WSL cuts off FTP uploads and opens their ports late.
-          Set-Content $HOME\.wslconfig "[wsl2]`nnetworkingMode=mirrored"
-          wsl --shutdown
           New-Item .github/windows-test -ItemType Directory -Force | Out-Null
           Invoke-WebRequest https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz -OutFile $env:RUNNER_TEMP\root.tar.gz
           wsl --import T C:\wsl-t $env:RUNNER_TEMP\root.tar.gz --version 2
@@ -48,11 +45,18 @@ jobs:
           wsl -l -v
           $dir = '.github/windows-test'
           [IO.File]::WriteAllText("$PWD/$dir/s.sh", [IO.File]::ReadAllText("$env:RUNNER_TEMP/windows-test/servers.sh").Replace("`r", ''))
+          wsl -d T -u root -- bash $dir/s.sh install 2>&1 | Select-Object -Last 5
+          if ($LASTEXITCODE) { throw 'The servers could not be installed.' }
+          wsl --shutdown
+          # Now without the relay between Windows and WSL. Names of the internet are not found in this mode.
+          Set-Content $HOME\.wslconfig "[wsl2]`nnetworkingMode=mirrored"
           Start-Process wsl -ArgumentList "-d T -u root -- bash $dir/s.sh" -RedirectStandardOutput $env:RUNNER_TEMP\servers.txt -RedirectStandardError $env:RUNNER_TEMP\servers-err.txt -WindowStyle Hidden
-          foreach ($i in 1..60) { Start-Sleep 5; wsl -d T -u root -- test -f /ready; if (!$LASTEXITCODE) { break } }
+          foreach ($i in 1..60) { Start-Sleep 5; wsl -d T -u root -- test -f /run/ready; if (!$LASTEXITCODE) { break } }
           Start-Sleep 5
           Get-Content $env:RUNNER_TEMP\servers.txt, $env:RUNNER_TEMP\servers-err.txt | Select-Object -Last 12
           foreach ($port in 2222, 2121, 8088, 9100) { "$port $((Test-NetConnection 127.0.0.1 -Port $port -WarningAction Ignore).TcpTestSucceeded)" }
+          wsl -d T -u root -- true
+          if (!(Test-NetConnection 127.0.0.1 -Port 2121 -WarningAction Ignore).TcpTestSucceeded) { throw 'The servers cannot be reached.' }
           # In this step, because WSL ends with the step that started it.
           & tests/SuperSFTP.Tests/bin/Debug/net11.0-windows/SuperSFTP.Tests.exe -noColor ${{ matrix.args }} 2>&1 | Tee-Object out.txt
           $code = $LASTEXITCODE
