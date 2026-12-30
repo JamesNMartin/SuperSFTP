@@ -1,74 +1,106 @@
+using System.Text;
 using SuperSFTP.Core.Config;
 using SuperSFTP.Core.Files;
 using SuperSFTP.Core.FileSystems;
 
 namespace SuperSFTP.Core.Scripting;
 
-/// <summary>Work of the console program that needs no script: /batchsettings, /fingerprintscan and /copyid.</summary>
+/// <summary>What the command line can do with sites and servers besides running scripts.</summary>
 public static class SiteTools
 {
-    /// <summary>Changes settings of all sites whose name matches a mask.</summary>
-    public static IEnumerable<string> BatchSettings(ConfigStore config, IReadOnlyList<string> arguments)
+    /// <summary>Changes settings of all stored sites whose name fits a mask. The arguments are the mask and then name=value.</summary>
+    /// <returns>Lines for the user, the last one with the numbers.</returns>
+    /// <exception cref="ScriptException">Something is not valid. Nothing was changed then.</exception>
+    public static IReadOnlyList<string> BatchSettings(ConfigStore config, IReadOnlyList<string> arguments)
     {
-        if (arguments.Count == 0) throw new ScriptException("Specify a mask for the names of the sites.");
-        if (arguments.Count == 1) throw new ScriptException("Specify the settings to change, as name=value.");
-        if (!FileMask.TryParse(arguments[0], out var mask, out var problem)) throw new ScriptException(problem!);
-        var values = arguments.Skip(1).Select(a => a.IndexOf('=') is > 0 and var eq ? (Name: a[..eq], Value: a[(eq + 1)..]) : throw new ScriptException($"Unknown or invalid raw setting '{a}'.")).ToList();
-        // Everything is tried before anything is changed.
+        if (arguments.Count < 2) throw new ScriptException("Specify a mask for the sites and at least one name=value.");
+        var settings = arguments.Skip(1).Select(ProgramArguments.SplitSetting).ToList();
         var trial = new SessionData();
-        foreach (var (name, value) in values) if (!trial.TrySetRaw(name, value)) throw new ScriptException($"Unknown or invalid raw setting '{name}={value}'.");
-        if (config.NeedsMasterPassword) throw new ScriptException("The master password is needed to change sites.");
+        foreach (var (name, value) in settings) if (!trial.TrySetRaw(name, value)) throw new ScriptException($"Unknown or invalid raw setting '{name}={value}'.");
 
-        var (matches, changes) = (0, 0);
+        // A mask without a slash is for the name alone, one with a slash includes the folders.
+        var masks = arguments[0].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(m => (Whole: m.Contains('/'), Mask: new Wildcard(m.TrimStart('/')))).ToList();
+        var matching = config.Sites.Where(s => masks.Exists(m => m.Mask.Matches(m.Whole ? s.Name : s.SiteName))).ToList();
         var lines = new List<string>();
-        // As in WinSCP, "*" matches in any folder.
-        foreach (var site in config.Sites.Where(s => mask!.Matches(s.Name, false)))
+        foreach (var site in matching)
         {
-            matches++;
             var before = site.GetRawSettings(includeSecrets: true).ToList();
-            foreach (var (name, value) in values) site.TrySetRaw(name, value);
-            var changed = !before.SequenceEqual(site.GetRawSettings(includeSecrets: true));
-            if (changed) changes++;
-            lines.Add($"{site.Name} - {(changed ? "changed" : "not changed")}");
+            foreach (var (name, value) in settings) site.TrySetRaw(name, value);
+            if (!before.SequenceEqual(site.GetRawSettings(includeSecrets: true))) lines.Add($"Changed: {site.Name}");
         }
-        if (changes > 0) config.SaveSites();
-        return [.. lines, $"{matches} site(s) matched, {changes} changed."];
+        var changed = lines.Count;
+        if (changed > 0) config.SaveSites();
+        lines.Add($"{matching.Count} site(s) matched, {changed} changed.");
+        return lines;
     }
 
-    /// <summary>Asks a server for its key or certificate. Does not log in.</summary>
-    public static async Task<string> FingerprintScanAsync(SessionData data, CancellationToken ct = default)
+    /// <summary>Notes the key that a server shows, and goes no further.</summary>
+    private sealed class Scanner : IInteraction
     {
-        if (!data.CanConnect || (!data.IsSsh && data.Ftps == TlsMode.None)) throw new ScriptException("Specify a session with SSH or TLS/SSL.");
-        data = data.Clone();
-        data.SshHostKey = "";
-        // The name is asked for before the server shows its key, but nobody logs in.
-        if (data.UserName.Length == 0) data.UserName = "anonymous";
-        var listener = new Listener();
-        // An empty configuration, or a key that is already trusted would raise no question.
-        await using var session = new Session(data, new ConfigStore { InMemory = true }, listener);
-        try { await session.ConnectAsync(ct).ConfigureAwait(false); }
-        catch (Exception e) when (listener.Question != null && !ct.IsCancellationRequested && e is (IOException or OperationCanceledException)) { }
-        // A certificate that Windows trusts is not asked about.
-        var found = listener.Question?.Fingerprint ?? session.Context.ServerFingerprint;
-        if (found.Length == 0) throw new ScriptException("The server showed no key or certificate.");
-        return $"SHA-256: {(found.Replace("SHA256:", ""))}{(listener.Question is { Details.Length: > 0 } q ? "\n" + q.Details : "")}";
-    }
-
-    private sealed class Listener : IInteraction
-    {
-        public TrustQuestion? Question { get; private set; }
+        public TrustQuestion? Seen { get; private set; }
+        public Task<TrustAnswer> ConfirmTrustAsync(TrustQuestion question, CancellationToken ct) { Seen ??= question; return Task.FromResult(TrustAnswer.Reject); }
         public Task<string[]?> PromptAsync(string title, string instructions, IReadOnlyList<Prompt> prompts, CancellationToken ct) => Task.FromResult<string[]?>(null);
-        public Task<TrustAnswer> ConfirmTrustAsync(TrustQuestion question, CancellationToken ct) { Question = question; return Task.FromResult(TrustAnswer.Reject); }
         public void Banner(string text) { }
     }
 
-    /// <summary>Lets the owner of a key log in. False when the server had the key already.</summary>
-    public static async Task<bool> InstallPublicKeyAsync(IFileSystem server, string line, CancellationToken ct = default)
+    /// <summary>The fingerprint of a server's host key or certificate, without logging in.</summary>
+    public static async Task<string> FingerprintScanAsync(SessionData site, CancellationToken ct = default)
     {
-        var q = RemotePath.ShellQuote(line);
-        var result = await server.ExecuteAsync(
-            $"umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && if grep -qxF {q} ~/.ssh/authorized_keys; then echo present; else [ -z \"$(tail -c1 ~/.ssh/authorized_keys)\" ] || echo >> ~/.ssh/authorized_keys; printf '%s\\n' {q} >> ~/.ssh/authorized_keys; fi", null, ct).ConfigureAwait(false);
-        if (result.ExitCode != 0) throw new FileSystemException(L.F($"The key could not be installed. {result.Error}").Trim());
-        return !result.Output.Contains("present");
+        if (!site.CanConnect) throw new ScriptException("Specify the server, such as sftp://example.com.");
+        // What was accepted before must not hide the question. A password is not needed and is not sent.
+        var data = site.Clone();
+        (data.SshHostKey, data.Password, data.TryAgent, data.PublicKeyFile) = ("", "", false, "");
+        // The key comes before the login, but without a name the login would not begin.
+        if (data.UserName.Length == 0) data.UserName = "anonymous";
+        var scanner = new Scanner();
+        await using var session = new Session(data, new ConfigStore { InMemory = true }, scanner);
+        try { await session.ConnectAsync(ct).ConfigureAwait(false); }
+        catch (Exception e) when (e is IOException && !ct.IsCancellationRequested && (scanner.Seen != null || session.Context.ServerFingerprint.Length > 0)) { }
+        // A certificate that Windows trusts raises no question.
+        var print = scanner.Seen?.Fingerprint ?? session.Context.ServerFingerprint;
+        // In this form, the switch -hostkey takes it.
+        return print.Length > 0 ? print.Replace("SHA256:", "") : throw new ScriptException("The server showed neither a host key nor a certificate.");
+    }
+
+    /// <summary>Adds a public key to those that may log in on the server.</summary>
+    /// <returns>False when it was there already.</returns>
+    public static async Task<bool> InstallPublicKeyAsync(IFileSystem fs, string line, CancellationToken ct = default)
+    {
+        static string KeyOf(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(p => p.StartsWith("AAAA", StringComparison.Ordinal)) ?? "";
+        line = line.Trim();
+        if (KeyOf(line).Length == 0 || line.Contains('\n')) throw new ScriptException("This is not a public key.");
+
+        var folder = fs.Combine(await fs.GetHomeDirectoryAsync(ct).ConfigureAwait(false), ".ssh");
+        var file = fs.Combine(folder, "authorized_keys");
+        // OpenSSH ignores the file when others may write to it.
+        var protects = fs.Capabilities.HasFlag(Capability.Permissions);
+        if (await fs.StatAsync(folder, ct).ConfigureAwait(false) == null)
+        {
+            await fs.CreateDirectoryAsync(folder, ct).ConfigureAwait(false);
+            if (protects) await fs.SetAttributesAsync(folder, new() { Permissions = new(0b111_000_000) }, ct).ConfigureAwait(false);
+        }
+        var existing = await fs.StatAsync(file, ct).ConfigureAwait(false);
+        using var content = new MemoryStream();
+        if (existing != null)
+        {
+            await fs.DownloadAsync(file, content, 0, ct).ConfigureAwait(false);
+            var text = Encoding.UTF8.GetString(content.ToArray());
+            if (text.Split('\n').Any(l => !l.TrimStart().StartsWith('#') && l.Split(' ', '\t').Contains(KeyOf(line)))) return false;
+        }
+
+        var added = Encoding.UTF8.GetBytes((content.Length > 0 && content.ToArray()[^1] != '\n' ? "\n" : "") + line + "\n");
+        if (existing != null && content.Length > 0 && fs.Capabilities.HasFlag(Capability.ResumeUpload))
+        {
+            // Only the end is written, so that the other keys survive a broken connection.
+            using var end = new MemoryStream(added);
+            await fs.UploadAsync(end, file, content.Length, added.Length, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            using var whole = new MemoryStream([.. content.ToArray(), .. added]);
+            await fs.UploadAsync(whole, file, 0, whole.Length, ct).ConfigureAwait(false);
+        }
+        if (existing == null && protects) await fs.SetAttributesAsync(file, new() { Permissions = new(0b110_000_000) }, ct).ConfigureAwait(false);
+        return true;
     }
 }

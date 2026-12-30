@@ -190,7 +190,6 @@ public sealed partial class MainWindow
         // Help
         Add("Help", "Help", "\uE897", "F1", _ => Do(() => HelpWindow.Show(this)));
         Add("Keys", "Keyboard Shortcuts", "\uE765", "", _ => Do(() => HelpWindow.Show(this, "keys")));
-        Add("Homepage", "WinSCP Documentation", "\uE774", "", _ => Do(() => Launch.Open("https://winscp.net/eng/docs/")), hint: "The original program's documentation; most of it applies here");
         Add("Updates", "Check for Updates…", "\uE895", "", _ => CheckForUpdatesAsync());
         Add("About", "About…", "\uE946", "", _ => new AboutDialog(this).ShowAsync());
     }
@@ -254,7 +253,7 @@ public sealed partial class MainWindow
         Fill(options, null, "-", "Preferences");
 
         PanelMenu(OnePanel ? "Directory" : "Right", Right);
-        Fill(Top("Help").Items, null, Core.UpdateChecker.Feed.Length > 0 ? ["Help", "Keys", "Homepage", "-", "Updates", "About"] : ["Help", "Keys", "Homepage", "-", "About"]);
+        Fill(Top("Help").Items, null, Core.UpdateChecker.Feed.Length > 0 ? ["Help", "Keys", "-", "Updates", "About"] : ["Help", "Keys", "-", "About"]);
     }
 
     private void FillSites(IList<MenuFlyoutItemBase> items, string folder)

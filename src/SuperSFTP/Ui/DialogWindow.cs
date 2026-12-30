@@ -182,7 +182,7 @@ public class DialogWindow
 
     private void OpenDialog()
     {
-        // The dialog's own parts are laid out here, because it offers three buttons at most and WinSCP asks with more.
+        // The dialog's own parts are laid out here, because it offers three buttons at most, and some questions need more.
         _root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new() { Height = GridLength.Auto });

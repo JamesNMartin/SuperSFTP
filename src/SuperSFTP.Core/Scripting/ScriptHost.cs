@@ -2,32 +2,31 @@ using SuperSFTP.Core.FileSystems;
 
 namespace SuperSFTP.Core.Scripting;
 
-/// <summary>Where a script writes and who answers its questions.</summary>
+/// <summary>Where a script writes to, and who answers its questions.</summary>
 public interface IScriptHost : IInteraction
 {
     void Print(string line);
-    /// <summary>A line that the next progress line may replace. Null ends the progress display.</summary>
+    /// <summary>Shows a line that the next one replaces, or removes it with null.</summary>
     void Progress(string? line);
-    /// <summary>Index of the chosen option, or null when nobody can answer.</summary>
+    /// <summary>The number of the chosen option, or null when nobody can answer. The first capital letter of an option is its key.</summary>
     Task<int?> ChooseAsync(string question, IReadOnlyList<string> options, CancellationToken ct);
+    /// <summary>For "put -".</summary>
     Stream OpenInput();
+    /// <summary>For "get file -".</summary>
     Stream OpenOutput();
 }
 
-/// <summary>For unattended scripts: prints, and never answers.</summary>
+/// <summary>Writes to a text and answers nothing.</summary>
 public sealed class BatchHost(TextWriter output) : IScriptHost
 {
-    public void Print(string line) => output.WriteLine(line);
+    private readonly Lock _gate = new();
+
+    public void Print(string line) { lock (_gate) output.WriteLine(line); }
     public void Progress(string? line) { }
+    public void Banner(string text) => Print(text.TrimEnd());
     public Task<int?> ChooseAsync(string question, IReadOnlyList<string> options, CancellationToken ct) => Task.FromResult<int?>(null);
     public Task<string[]?> PromptAsync(string title, string instructions, IReadOnlyList<Prompt> prompts, CancellationToken ct) => Task.FromResult<string[]?>(null);
-    public Task<TrustAnswer> ConfirmTrustAsync(TrustQuestion question, CancellationToken ct)
-    {
-        output.WriteLine($"{(question.Changed ? "WARNING - POTENTIAL SECURITY BREACH! The key of the server has changed." : "The server's key is not known.")} {question.KeyKind} fingerprint: {question.Fingerprint}");
-        output.WriteLine("Use the -hostkey or -certificate switch of the open command to accept it.");
-        return Task.FromResult(TrustAnswer.Reject);
-    }
-    public void Banner(string text) => output.WriteLine(text.TrimEnd());
-    public Stream OpenInput() => Console.OpenStandardInput();
-    public Stream OpenOutput() => Console.OpenStandardOutput();
+    public Task<TrustAnswer> ConfirmTrustAsync(TrustQuestion question, CancellationToken ct) => Task.FromResult(TrustAnswer.Reject);
+    public Stream OpenInput() => throw new ScriptException("There is no standard input here.");
+    public Stream OpenOutput() => throw new ScriptException("There is no standard output here.");
 }

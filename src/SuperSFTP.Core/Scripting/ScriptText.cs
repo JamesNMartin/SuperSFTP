@@ -4,131 +4,142 @@ using System.Text.RegularExpressions;
 
 namespace SuperSFTP.Core.Scripting;
 
-/// <summary>Splitting and expansion of script lines and command lines.</summary>
+/// <summary>A mistake in a script, a command line or a custom command, or a command that failed. The message is for the user.</summary>
+public sealed class ScriptException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>The notation of script lines: quotes and variables.</summary>
 public static partial class ScriptText
 {
-    /// <summary>Splits at blanks. Double quotes group, and a doubled quote inside them is a literal quote.</summary>
+    /// <summary>Splits a line at spaces. Quotes keep spaces together, and two quotes inside of quotes are one.</summary>
     public static List<string> Split(string line)
     {
         var result = new List<string>();
-        var i = 0;
-        while (true)
+        for (var i = 0; i < line.Length;)
         {
-            while (i < line.Length && char.IsWhiteSpace(line[i])) i++;
-            if (i >= line.Length) return result;
-            var token = new StringBuilder();
-            var quoted = false;
-            for (; i < line.Length && (quoted || !char.IsWhiteSpace(line[i])); i++)
+            if (char.IsWhiteSpace(line[i])) { i++; continue; }
+            result.Add(ReadWord(line, ref i));
+        }
+        return result;
+    }
+
+    /// <summary>The first word of a line and what follows it, unchanged but for spaces at the ends.</summary>
+    internal static (string Word, string Remainder) SplitFirst(string line)
+    {
+        line = line.Trim();
+        // The other name of "call" needs no space after it.
+        if (line.StartsWith('!')) return ("!", line[1..].Trim());
+        var i = 0;
+        var word = line.Length == 0 ? "" : ReadWord(line, ref i);
+        return (word, line[i..].Trim());
+    }
+
+    private static string ReadWord(string line, ref int i)
+    {
+        var word = new StringBuilder();
+        var quoted = false;
+        for (; i < line.Length; i++)
+        {
+            var c = line[i];
+            if (c == '"')
             {
-                if (line[i] != '"') token.Append(line[i]);
-                else if (quoted && i + 1 < line.Length && line[i + 1] == '"') { token.Append('"'); i++; }
+                if (quoted && i + 1 < line.Length && line[i + 1] == '"') { word.Append('"'); i++; }
                 else quoted = !quoted;
             }
-            result.Add(token.ToString());
+            else if (!quoted && char.IsWhiteSpace(c)) break;
+            else word.Append(c);
         }
+        return word.ToString();
     }
 
-    public static string Quote(string value) =>
-        value.Length > 0 && !value.Any(c => char.IsWhiteSpace(c) || c == '"') ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
+    /// <summary>Writes a word so that <see cref="Split"/> reads it back.</summary>
+    public static string Quote(string word) => word.Length > 0 && !word.Any(c => c == '"' || char.IsWhiteSpace(c)) ? word : $"\"{word.Replace("\"", "\"\"")}\"";
 
-    /// <summary>Replaces %1% (script parameters), %TIMESTAMP...% and environment variables. Unknown names stay as they are.</summary>
-    public static string Expand(string text, IReadOnlyList<string> parameters, DateTime? now = null) => Variable().Replace(text, m =>
-    {
-        var name = m.Groups[1].Value;
-        if (int.TryParse(name, out var index) && index > 0) return index <= parameters.Count ? parameters[index - 1] : "";
-        if (name.StartsWith("TIMESTAMP", StringComparison.OrdinalIgnoreCase) && TryTimestamp(name[9..], now ?? DateTime.Now, out var stamp)) return stamp;
-        return Environment.GetEnvironmentVariable(name) ?? m.Value;
-    });
-
-    // %TIMESTAMP-1D#yyyy-mm-dd%, using WinSCP's date letters: "mm" is the month, "nn" are minutes.
-    private static bool TryTimestamp(string spec, DateTime when, out string result)
-    {
-        result = "";
-        var m = TimestampSpec().Match(spec);
-        if (!m.Success) return false;
-        if (m.Groups[1].Success)
-        {
-            var n = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-            when = m.Groups[2].Value.ToUpperInvariant() switch
-            {
-                "S" => when.AddSeconds(n), "N" => when.AddMinutes(n), "H" => when.AddHours(n), "D" => when.AddDays(n), "W" => when.AddDays(7 * n),
-                "M" => when.AddMonths(n), _ => when.AddYears(n),
-            };
-        }
-        result = FormatTime(when, m.Groups[3].Success ? m.Groups[3].Value : "yyyymmddhhnnss");
-        return true;
-    }
-
-    internal static string FormatTime(DateTime when, string format)
+    /// <summary>
+    /// Puts in the values of <c>%1%</c> (a parameter of the script), <c>%NAME%</c> (an environment variable) and
+    /// <c>%TIMESTAMP-1D#yyyy-mm-dd%</c>. A percent sign that belongs to none of them stays.
+    /// </summary>
+    public static string Expand(string line, IReadOnlyList<string> parameters, DateTime now)
     {
         var result = new StringBuilder();
-        for (var i = 0; i < format.Length;)
+        for (var i = 0; i < line.Length;)
         {
-            var c = char.ToLowerInvariant(format[i]);
-            var n = 1;
-            while (i + n < format.Length && char.ToLowerInvariant(format[i + n]) == c) n++;
-            var net = c switch { 'y' => 'y', 'm' => 'M', 'd' => 'd', 'h' => 'H', 'n' => 'm', 's' => 's', 'z' => 'f', _ => '\0' };
-            result.Append(net == '\0' ? format.Substring(i, n) : when.ToString((n == 1 ? "%" : "") + new string(net, n), CultureInfo.InvariantCulture));
-            i += n;
+            var end = line[i] == '%' ? line.IndexOf('%', i + 1) : -1;
+            if (end > i + 1 && ValueOf(line[(i + 1)..end], parameters, now) is { } value) { result.Append(value); i = end + 1; }
+            else result.Append(line[i++]);
         }
         return result.ToString();
     }
 
-    [GeneratedRegex("%([^%\r\n]+)%")] private static partial Regex Variable();
-    [GeneratedRegex(@"^(?:([+-]\d+)([SNHDWMYsnhdwmy]))?(?:#(.+))?$")] private static partial Regex TimestampSpec();
-}
-
-/// <summary>Positional parameters and switches of a command line. Switches look like -name, -name=value or /name=value.</summary>
-public sealed class Arguments
-{
-    private readonly List<(string Name, string? Value, List<string> Tail)> _switches = [];
-    private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
-    public List<string> Positional { get; } = [];
-
-    /// <param name="greedy">Switches that take every following argument, up to the next switch.</param>
-    /// <param name="known">When given, other words that look like switches are kept as parameters.</param>
-    public Arguments(IEnumerable<string> args, string prefixes, IReadOnlySet<string> greedy, IReadOnlySet<string>? known = null)
+    private static string? ValueOf(string name, IReadOnlyList<string> parameters, DateTime now)
     {
-        List<string>? collecting = null;
-        var (plain, left) = (false, int.MaxValue);
-        foreach (var arg in args)
+        if (name.All(char.IsAsciiDigit) && name.Length < 4)
         {
-            // "--" also ends a list of values; "//" is for values that look like switches.
-            if (!plain && arg is "--" or "//") { plain = true; if (arg == "--") collecting = null; continue; }
-            if (!plain && arg.Length > 1 && prefixes.Contains(arg[0]))
-            {
-                var eq = arg.IndexOf('=');
-                var name = eq < 0 ? arg[1..] : arg[1..eq];
-                // "-rawsettings[2]" takes two values, so that others can follow.
-                left = int.MaxValue;
-                if (name.EndsWith(']') && name.IndexOf('[') is > 0 and var bracket && int.TryParse(name[(bracket + 1)..^1], out var limit) && greedy.Contains(name[..bracket])) (name, left) = (name[..bracket], limit);
-                if (name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c)) && !char.IsAsciiDigit(name[0]) && (known == null || known.Contains(name)))
-                {
-                    var rest = new List<string>();
-                    _switches.Add((name, eq < 0 ? null : arg[(eq + 1)..], rest));
-                    collecting = greedy.Contains(name) ? rest : null;
-                    continue;
-                }
-            }
-            (left > 0 && collecting != null ? collecting : Positional).Add(arg);
-            left--;
+            var number = int.Parse(name, CultureInfo.InvariantCulture);
+            if (number >= 1 && number <= parameters.Count) return parameters[number - 1];
+            // Two digits without a parameter are more likely a piece of an address, as in "a%20%40b".
+            return number is >= 1 and <= 9 && name.Length == 1 ? "" : null;
         }
+        if (Timestamp().Match(name) is { Success: true } match) return FormatTime(match, now);
+        return Environment.GetEnvironmentVariable(name);
     }
 
-    public bool Has(string name) { _used.Add(name); return _switches.Exists(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); }
+    [GeneratedRegex(@"^TIMESTAMP(?:(?<amount>[+-]\d+)(?<unit>[YDHNS]))?(?:#(?<format>.+))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Timestamp();
 
-    public string? Value(string name)
+    private static string FormatTime(Match match, DateTime now)
     {
-        _used.Add(name);
-        return _switches.FindLast(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
+        if (match.Groups["amount"].Success)
+        {
+            try
+            {
+                var amount = int.Parse(match.Groups["amount"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+                now = match.Groups["unit"].Value.ToUpperInvariant() switch
+                {
+                    "Y" => now.AddYears(amount), "D" => now.AddDays(amount), "H" => now.AddHours(amount), "N" => now.AddMinutes(amount), _ => now.AddSeconds(amount),
+                };
+            }
+            catch (Exception e) when (e is OverflowException or ArgumentOutOfRangeException) { throw new ScriptException($"The time in '%{match.Value}%' is out of range.", e); }
+        }
+        return FormatTime(match.Groups["format"] is { Success: true } format ? format.Value : "yyyymmddhhnnss", now);
     }
 
-    public List<string>? List(string name)
+    /// <summary>Formats a time with the letters y, m, d, h, n (minutes), s and z (milliseconds). Text in quotes stays as it is.</summary>
+    private static string FormatTime(string format, DateTime time)
     {
-        _used.Add(name);
-        var matches = _switches.Where(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
-        return matches.Count == 0 ? null : [.. matches.SelectMany(s => s.Value == null ? s.Tail : [s.Value, .. s.Tail])];
+        var result = new StringBuilder();
+        var last = '\0';
+        for (var i = 0; i < format.Length;)
+        {
+            var c = format[i];
+            if (c is '"' or '\'')
+            {
+                var close = format.IndexOf(c, i + 1);
+                if (close < 0) close = format.Length;
+                result.Append(format, i + 1, close - i - 1);
+                i = close + 1;
+                continue;
+            }
+            var letter = char.ToLowerInvariant(c);
+            var length = 1;
+            while (i + length < format.Length && char.ToLowerInvariant(format[i + length]) == letter) length++;
+            // After hours, "mm" means minutes, too.
+            var text = letter == 'm' && last == 'h' && length <= 2 ? "n" : letter.ToString();
+            var net = text switch
+            {
+                "y" => length <= 2 ? "yy" : "yyyy",
+                "m" => new string('M', Math.Min(length, 4)),
+                "d" => new string('d', Math.Min(length, 4)),
+                "h" => length == 1 ? "%H" : "HH",
+                "n" => length == 1 ? "%m" : "mm",
+                "s" => length == 1 ? "%s" : "ss",
+                "z" => "fff",
+                _ => null,
+            };
+            if (net is "M" or "d") net = "%" + net;
+            if (net == null) result.Append(format, i, length);
+            else { result.Append(time.ToString(net, CultureInfo.InvariantCulture)); last = letter; }
+            i += length;
+        }
+        return result.ToString();
     }
-
-    public string? FirstUnused() => _switches.Select(s => s.Name).FirstOrDefault(n => !_used.Contains(n));
 }

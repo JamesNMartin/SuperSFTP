@@ -47,6 +47,6 @@ public readonly record struct Permissions(int Mode)
     public static Permissions Parse(string text) =>
         TryParse(text, out var p) ? p : throw new FormatException(L.F($"'{text}' is not a valid permission mode."));
 
-    /// <summary>Adds the execute bit wherever read is granted, as WinSCP does for directories.</summary>
+    /// <summary>Adds the execute bit wherever read is granted, which directories need.</summary>
     public Permissions WithExecuteForReadable() => new(Mode | ((Mode & 0x124) >> 2));
 }
