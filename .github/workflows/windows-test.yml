@@ -1,0 +1,31 @@
+# Temporary: opens the menus on Windows and photographs them. It publishes nothing and is removed afterwards.
+name: Windows menu test
+on:
+  push:
+    branches: [claude/project-thread-2x7xu7]
+permissions:
+  contents: write # stores the screenshots as loose git blobs
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@v6
+        with: { global-json-file: global.json }
+      - run: |
+          rustup toolchain install stable --profile minimal --no-self-update --target x86_64-pc-windows-msvc
+          rustup default stable
+      - name: Build
+        run: |
+          dotnet build src/SuperSFTP -p:Platform=x64 -v m 2>&1 | Tee-Object build.txt
+          $code = $LASTEXITCODE
+          Select-String build.txt -Pattern 'error|warn' | Select-Object -First 8 | ForEach-Object { "::notice::$($_.Line)" }
+          exit $code
+      - name: Menus
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: powershell -ExecutionPolicy Bypass -File .github/windows-test/menus.ps1
